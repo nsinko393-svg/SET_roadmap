@@ -1,0 +1,164 @@
+# Налаштування стрічки «Новини».
+# Збирач: news/collect.py. Розклад: .github/workflows/news.yml (кожні 6 год).
+# Результат: news.json поруч з index.html — сторінка «Новини» читає саме його.
+
+every_hours: 6          # як часто запускається збирач (має збігатися з розкладом у news.yml)
+keep_days: 5            # скільки днів тримати новини у стрічці
+max_items: 700          # не більше стількох новин у news.json (найновіші)
+
+# Модель потрібна лише для оцінки «наскільки вам цікаво» і стислого викладу.
+# Без секрету ANTHROPIC_API_KEY збирач працює й так: новини йдуть за часом, теми — за ключовими словами.
+llm:
+  model: claude-haiku-5-5
+  summary_threshold: 60   # «Коротко» пишемо лише для новин з оцінкою від 60
+  max_items_per_run: 400  # запобіжник: більше за прогін моделі не відправляємо
+  monthly_budget_usd: 5   # якщо за місяць витрачено більше — модель до кінця місяця не викликається
+
+# Що вам цікаво. Іде в промпт моделі дослівно; міняйте рідко (кожна зміна скидає кеш промпту).
+interests:
+  - "Макроекономіка України і світу: інфляція, облікова ставка, курс, бюджет, борг, ВВП, міжнародна допомога"
+  - "Мікроекономіка і бізнес: ринки, ціни, компанії, конкуренція, ринок праці, зарплати"
+  - "Держава й державна політика: реформи, податки, регулювання, державні фінанси, ефективність держави"
+  - "Аналітика й дослідження: глибокі розбори, дані, звіти аналітичних центрів"
+  - "Технології: AI, IT-ринок, цифровізація держави й бізнесу"
+  - "Освіта й навчання: університети, школа, навички, курси, наука"
+
+# Теми для фільтрів на сторінці. Модель вибирає одну з них;
+# без моделі тема визначається за ключовими словами (частинами слів, без урахування регістру).
+topics:
+  Макроекономіка: [інфляц, облікова ставк, нбу, нацбанк, ввп, бюджет, держборг, борг, курс гривн, валют, мвф, imf, макроеконом, дефіцит, експорт, імпорт, резерв, міжнародна допомог, рецес]
+  Мікро і бізнес: [бізнес, компані, ринок, ціни, подорож, продаж, інвест, стартап, зарплат, ринок праці, вакансі, банк, фоп, підприєм, конкуренц]
+  Держава: [уряд, кабмін, верховна рада, законопроєкт, закон, реформ, податк, мінфін, міністерств, держав, регулюван, митниц, прозорро, ціна держави, корупц]
+  Аналітика: [дослідженн, аналітик, звіт, опитуванн, індекс, рейтинг, прогноз, огляд, розбір, дані]
+  Технології: [ai, штучн, інтелект, it-, айті, технолог, цифров, дія, стартап, software, програміст, розробник, кібер]
+  Освіта: [освіт, навчан, університет, школ, студент, вступ, нмт, викладач, курс, наук, грант]
+  Світ: [єс, євросоюз, сша, китай, nato, нато, g7, європ, світов, міжнарод]
+
+# Відсіювати до моделі (частини слів у заголовку, без урахування регістру).
+exclude_keywords: [гороскоп, футбол, матч, ліга чемпіонів, прогноз погоди, синоптик, шоу-бізнес, зірка шоу]
+
+# Джерела.
+#   type: rss       — RSS-стрічка сайту
+#   type: wp_json   — сайт на WordPress без RSS (берем через його API)
+#   type: html      — сайт без стрічки: беремо посилання зі сторінки списку
+#   type: telegram  — публічний канал, веб-версія t.me/s/<handle>
+# weight — множник оцінки (1.0 звичайно, >1 — важливіше джерело).
+# exclude_pattern — регулярний вираз: заголовки, що під нього підпадають, відкидаються.
+# list_url + link_pattern — додаткова сторінка-список, якщо RSS коротший за інтервал прогону.
+sources:
+  - id: up
+    name: Українська правда
+    short: УП
+    type: rss
+    url: https://www.pravda.com.ua/rss/view_mainnews/
+    home: https://www.pravda.com.ua/
+    color: "#1645EE"
+  - id: ep
+    name: Економічна правда
+    short: ЕП
+    type: rss
+    url: https://www.epravda.com.ua/rss/view_news/
+    # RSS тримає лише ~4 год новин, а прогін раз на 6 год — тому ще й сторінка-список
+    list_url: https://www.epravda.com.ua/news/
+    link_pattern: '^https://(www\.)?epravda\.com\.ua/[a-z-]+/[a-z0-9-]+-\d{6}/?$'
+    max_links: 40
+    home: https://www.epravda.com.ua/
+    color: "#3F6B5C"
+    weight: 1.1
+  - id: europ
+    name: Європейська правда
+    short: ЄП
+    type: rss
+    url: https://www.eurointegration.com.ua/rss/view_mainnews/   # лише головні: усі новини ЄП — ~10 за 2 год
+    home: https://www.eurointegration.com.ua/
+    color: "#2B4C9B"
+  - id: ces
+    name: Центр економічної стратегії
+    short: ЦЕС
+    type: wp_json
+    url: https://ces.org.ua/wp-json/wp/v2/posts?per_page=15&_embed=wp:featuredmedia
+    home: https://ces.org.ua/
+    color: "#B0793C"
+    weight: 1.2
+  - id: vox
+    name: VoxUkraine
+    short: Vox
+    type: rss
+    url: https://voxukraine.org/feed/
+    exclude_pattern: '^(ФЕЙК|САТИРА|МАНІПУЛЯЦІЯ|ПРАВДА|НЕПРАВДА|ПІВПРАВДА|ЗРАДА)\b'   # фактчек VoxCheck
+    home: https://voxukraine.org/
+    color: "#A0574B"
+    weight: 1.2
+  - id: adastra
+    name: Адастра
+    short: Ад
+    type: html
+    url: https://adastra.org.ua/blog
+    home: https://adastra.org.ua/
+    link_pattern: '^https://adastra\.org\.ua/(blog|papers|opinions)/[a-z0-9-]+/?$'
+    color: "#6E7BA8"
+    weight: 1.1
+  - id: dou
+    name: DOU
+    short: DOU
+    type: rss
+    url: https://dou.ua/lenta/feed/
+    home: https://dou.ua/
+    color: "#7A8B4B"
+  - id: nbu
+    name: НБУ | Знати. Розуміти
+    short: НБУ
+    type: telegram
+    handle: nbu_ua
+    color: "#0F6E5A"
+    weight: 1.1
+  - id: hugs
+    name: Hugs.fund
+    short: Hg
+    type: telegram
+    handle: hugsfund
+    color: "#8B5C6E"
+  - id: highbar
+    name: High Bar Journal
+    short: HB
+    type: telegram
+    handle: high_bar_journal
+    color: "#4E8DA0"
+  - id: cost
+    name: Ціна держави
+    short: ЦД
+    type: telegram
+    handle: costukraine
+    color: "#C0392B"
+    weight: 1.1
+  - id: shoz
+    name: Що з економікою?
+    short: ШЕ
+    type: telegram
+    handle: thinktankces
+    color: "#5B7DB1"
+    weight: 1.1
+  - id: korol
+    name: KOROL
+    short: K
+    type: telegram
+    handle: myroslavkorol
+    color: "#7D5BA6"
+  - id: chum
+    name: Андрій Чумаченко
+    short: АЧ
+    type: telegram
+    handle: chumandriy
+    color: "#3D7A8C"
+  - id: pkh
+    name: Пхеньянська правда
+    short: ПП
+    type: telegram
+    handle: asian_ukraine
+    color: "#9C6B30"
+  - id: capital
+    name: Останній капіталіст
+    short: ОК
+    type: telegram
+    handle: OstanniyCapitalist
+    color: "#8A7A2E"

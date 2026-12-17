@@ -1,0 +1,7 @@
+requests>=2.32
+brotli>=1.1          # деякі сайти (eurointegration.com.ua) віддають стрічку лише стиснутою Brotli
+feedparser>=6.0
+beautifulsoup4>=4.12
+trafilatura>=2.0
+pyyaml>=6.0
+anthropic>=1.0

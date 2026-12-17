@@ -1033,6 +1033,174 @@ body.role-viewer [data-act="tabGoals"], body.role-viewer [data-act="newGoal"]{di
   .pp-tile .k{font-size:11.5px}
 }
 </style>
+<style id="news-proto-css">
+/* ==== НОВИНИ: усе з префіксом nw-, щоб не зачепити стилі інших сторінок ==== */
+body.role-viewer [data-act="tabNews"]{display:none !important}
+.nw{max-width:1240px;margin:0 auto;width:100%;display:flex;flex-direction:column;gap:18px}
+.nw .sp{flex:1}
+.nw-demo{display:flex;align-items:flex-start;gap:10px;padding:9px 14px;border:1px dashed var(--ink);border-radius:var(--r);font-size:14px;line-height:1.4;background:var(--surface)}
+.nw-demo b{flex:0 0 auto;font-size:12px;letter-spacing:.08em;text-transform:uppercase;background:var(--ink);color:var(--surface);padding:2px 7px;border-radius:3px;margin-top:1px}
+.nw-top{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:12px}
+.nw-date{font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.nw-h1{margin:4px 0 0;font-size:34px;line-height:1.05;font-weight:800;letter-spacing:-.01em}
+.nw-sync{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px}
+.nw-sync .st{display:inline-flex;align-items:center;gap:8px;min-height:34px;padding:4px 12px;border:1px solid var(--ink);border-radius:17px;background:var(--surface)}
+.nw-ring{width:16px;height:16px;border-radius:50%;flex:0 0 auto;background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--surface-3) 0)}
+.nw-spin{display:inline-block;animation:nwspin .8s linear infinite}
+@keyframes nwspin{to{transform:rotate(360deg)}}
+
+/* головне за 6 годин */
+.nw-brief{display:grid;grid-template-columns:minmax(0,1fr) minmax(200px,300px);gap:14px 26px;padding:16px 18px;background:var(--surface);border:1px solid var(--ink);border-left:6px solid var(--accent);border-radius:var(--r)}
+.nw-brief h2,.nw-sec-h,.nw-feed-h{margin:0;font-size:13px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+.nw-brief ol{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:7px;font-size:16px;line-height:1.35}
+.nw-brief li .lnk{font-weight:700;cursor:pointer}
+.nw-brief li .lnk:hover{color:var(--accent);text-decoration:underline}
+.nw-brief .nw-src-in{color:var(--ink-2);font-size:14px}
+.nw-brief-r{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start}
+.nw-stat{border:1px solid var(--line-2);border-radius:var(--r);padding:8px 10px}
+.nw-stat b{display:block;font-size:22px;line-height:1.1}
+.nw-stat span{font-size:13px}
+.nw-topics{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px;align-items:center;font-size:13px}
+.nw-tag{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:12px;border:1px solid var(--accent);color:var(--accent);background:var(--accent-soft);font-size:12.5px;font-weight:600}
+
+/* фільтри */
+.nw-filters{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nw-chips{display:flex;gap:6px;flex-wrap:wrap}
+.nw-chip{height:32px;padding:0 12px;border:1px solid var(--line-2);border-radius:16px;font-size:13.5px;background:var(--surface);color:var(--ink);white-space:nowrap}
+.nw-chip:hover{border-color:var(--ink)}
+.nw-chip.on{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+.nw-chip i{font-style:normal;font-family:var(--font-mono);font-size:12px;margin-left:5px}
+.nw-check{display:inline-flex;gap:6px;align-items:center;font-size:14px;cursor:pointer;white-space:nowrap}
+.nw-search{height:36px;min-width:180px;flex:0 1 260px;border:1px solid var(--line-2);border-radius:var(--r);padding:0 12px;background:var(--surface);font-size:14px}
+.nw-search:focus{outline:none;border-color:var(--accent)}
+
+/* сітка: головне + стрічка справа */
+.nw-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
+.nw-main{display:flex;flex-direction:column;gap:28px;min-width:0}
+.nw-sec-h{display:flex;align-items:center;gap:10px;border-top:1px solid var(--ink);padding-top:10px;margin-bottom:14px}
+.nw-card{display:flex;flex-direction:column;gap:8px;text-align:left;cursor:pointer;min-width:0}
+.nw-card:focus-visible{outline-offset:4px}
+.nw-hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:22px;align-items:start}
+.nw-img{position:relative;aspect-ratio:16/9;background:var(--surface-2);border-radius:var(--r);overflow:hidden;flex:0 0 auto}
+.nw-img img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s}
+.nw-card:hover .nw-img img{transform:scale(1.03)}
+.nw-img.noimg{background:color-mix(in srgb,var(--c) 14%,var(--surface))}
+.nw-img.noimg::after{content:attr(data-src);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800;color:var(--c)}
+.nw-img.wide{border-radius:0;aspect-ratio:auto;height:min(300px,32vh)}
+.nw-kicker{display:flex;align-items:center;gap:10px;font-size:12.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.nw-kicker .imp{color:var(--crit)}
+.nw-hero h2{margin:8px 0 10px;font-size:30px;line-height:1.12;font-weight:800;letter-spacing:-.005em}
+.nw-card h3{margin:0;font-size:18px;line-height:1.25;font-weight:700}
+.nw-card:hover h3,.nw-card:hover h2{color:var(--accent)}
+.nw-lead{margin:0;font-size:16px;line-height:1.5;color:var(--ink-2)}
+.nw-card .nw-lead{font-size:14.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nw-hero .nw-lead{font-size:16px;-webkit-line-clamp:6}
+.nw-why{font-size:13.5px;color:var(--ink-2);margin-top:6px}
+.nw-why b{color:var(--ink)}
+.nw-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:4px;font-size:13.5px}
+.nw-src{display:inline-flex;align-items:center;gap:6px;font-weight:700}
+.nw-src .d{width:9px;height:9px;border-radius:2px;background:var(--c)}
+.nw-time{font-family:var(--font-mono)}
+.nw-badge{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;border:1px solid var(--ink);font-size:12px;font-weight:600;white-space:nowrap}
+.nw-badge.new{background:var(--accent);border-color:var(--accent);color:#fff}
+.nw-ico{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:var(--r);border:1px solid var(--line-2);color:var(--ink);font-size:15px;text-decoration:none;background:var(--surface);flex:0 0 auto}
+.nw-ico:hover{border-color:var(--ink);color:var(--accent)}
+.nw-tools{margin-left:auto;display:inline-flex;gap:6px;flex:0 0 auto}
+.nw-ico.on{color:var(--accent);border-color:var(--accent)}
+.nw-ico.on svg{fill:currentColor}
+.nw-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:26px 20px}
+
+/* Telegram */
+.nw-tg{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.nw-post{background:var(--surface);border:1px solid var(--line-2);border-radius:10px;padding:12px 14px;text-align:left;display:flex;flex-direction:column;gap:10px;cursor:pointer;min-width:0}
+.nw-post:hover{border-color:var(--ink)}
+.nw-post-h{display:flex;align-items:center;gap:10px;font-size:14px;line-height:1.25}
+.nw-post-h .hd{font-size:13px;color:var(--ink-2)}
+.nw-ava{width:32px;height:32px;border-radius:50%;background:var(--c);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;flex:0 0 auto}
+.nw-ava.sm{width:28px;height:28px;font-size:11px;border-radius:7px}
+.nw-post .txt{font-size:14.5px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.nw-more{align-self:center;height:38px;padding:0 18px;border:1px dashed var(--ink);border-radius:19px;font-size:14px;font-weight:600}
+.nw-more:hover{background:var(--surface-2)}
+.nw-empty{padding:24px 18px;border:1px dashed var(--line-2);border-radius:var(--r);font-size:15px;text-align:center;background:var(--surface)}
+
+/* права колонка: стрічка й джерела */
+.nw-aside{display:flex;flex-direction:column;gap:22px;min-width:0}
+.nw-feed,.nw-srcs{background:var(--surface);border:1px solid var(--ink);border-radius:var(--r);overflow:hidden}
+.nw-feed-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--ink)}
+.nw-link{font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--accent)}
+.nw-link:hover{text-decoration:underline}
+.nw-day{padding:6px 14px;font-size:12.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--surface-2);border-bottom:1px solid var(--line)}
+.nw-fi{display:grid;grid-template-columns:44px minmax(0,1fr);gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);text-align:left;width:100%}
+.nw-fi:last-child{border-bottom:none}
+.nw-fi:hover{background:var(--accent-soft)}
+.nw-fi .t{font-family:var(--font-mono);font-size:13.5px;font-weight:600;padding-top:1px}
+.nw-fi .h{display:block;font-size:14.5px;line-height:1.3}
+.nw-fi .s{display:block;font-size:12.5px;margin-top:3px;color:var(--ink-2)}
+.nw-fi.imp .h{font-weight:700}
+.nw-fi.imp .t{color:var(--crit)}
+.nw-fi.read .h::before{content:"✓ ";color:var(--accent);font-weight:700}
+.nw-sr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line);width:100%;text-align:left;font-size:14px}
+.nw-sr:hover{background:var(--surface-2)}
+.nw-sr.on{background:var(--accent-soft)}
+.nw-sr .nm{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+.nw-sr .ty{font-size:12.5px;color:var(--ink-2)}
+.nw-sr .er{font-size:12.5px;color:var(--crit);font-weight:600}
+.nw-sr .ct{font-size:13px;font-weight:700}
+.nw-srcs-f{display:flex;flex-direction:column;gap:8px;padding:12px 14px;font-size:13px;line-height:1.4}
+
+/* читалка */
+.nw-modal{position:fixed;inset:0;z-index:72;display:flex;align-items:center;justify-content:center;padding:20px}
+.nw-modal[hidden]{display:none}
+.nw-mb{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.nw-mc{position:relative;width:100%;max-width:760px;max-height:calc(100vh - 40px);display:flex;flex-direction:column;background:var(--surface);border-radius:10px;overflow:hidden;border:1px solid var(--ink)}
+.nw-mh{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);font-size:14px;flex-wrap:wrap}
+.nw-mh .sp{flex:1}
+.nw-mbody{flex:1;min-height:0;overflow:auto;padding-bottom:20px}
+.nw-art{padding:18px 26px 0;display:flex;flex-direction:column;gap:14px}
+.nw-art h2{margin:0;font-size:28px;line-height:1.15;font-weight:800}
+.nw-tldr{border-left:4px solid var(--accent);background:var(--accent-soft);padding:10px 14px;border-radius:0 var(--r) var(--r) 0}
+.nw-tldr b{font-size:12.5px;letter-spacing:.08em;text-transform:uppercase}
+.nw-tldr ul{margin:6px 0 0;padding-left:18px;font-size:15px;display:flex;flex-direction:column;gap:4px}
+.nw-body p{margin:0 0 12px;font-size:16.5px;line-height:1.6}
+.nw-body p.lead{font-weight:600}
+.nw-body p.tg{white-space:pre-line}
+.nw-also{font-size:14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.nw-also a{color:var(--accent);font-weight:600}
+.nw-mf{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 16px;border-top:1px solid var(--line)}
+.nw-mf .sp{flex:1}
+a.btn{text-decoration:none}
+.nw-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:90;background:var(--ink);color:var(--surface);padding:10px 16px;border-radius:var(--r);font-size:14px;max-width:calc(100vw - 32px)}
+.nw-toast[hidden]{display:none}
+
+@media (max-width:1240px){
+  .nw-hero{grid-template-columns:1fr;gap:12px}
+}
+@media (max-width:1000px) and (min-width:701px){
+  .nw-grid{grid-template-columns:minmax(0,1fr) 290px;gap:20px}
+}
+@media (max-width:700px), (max-height:520px) and (max-width:1000px){
+  .menu-wrap [data-act="tabNews"]{display:none}
+  body.role-owner .tabbar{grid-template-columns:repeat(5,1fr)}
+  body.role-owner .tabbar button{font-size:10.5px}
+  .app[data-page="news"] .topbar [data-act="openTaskPicker"]{display:none}
+  #newsViewSeg button{padding:0 10px}
+  .nw{gap:14px}
+  .nw-h1{font-size:26px}
+  .nw-brief{grid-template-columns:1fr;padding:14px}
+  .nw-brief ol{font-size:15px}
+  .nw-chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:2px}
+  .nw-search{flex:1 1 100%}
+  .nw-grid{grid-template-columns:1fr;gap:24px}
+  .nw-hero{grid-template-columns:1fr;gap:12px}
+  .nw-hero h2{font-size:23px}
+  .nw-modal{padding:0;align-items:flex-end}
+  .nw-mc{max-height:94vh;border-radius:14px 14px 0 0}
+  .nw-art{padding:14px 16px 0}
+  .nw-art h2{font-size:22px}
+  .nw-body p{font-size:16px}
+  .nw-toast{bottom:calc(58px + 18px + env(safe-area-inset-bottom))}
+}
+</style>
 
 <div class="app">
   <input type="checkbox" id="mNav" class="m-chk">
@@ -1045,6 +1213,7 @@ body.role-viewer [data-act="tabGoals"], body.role-viewer [data-act="newGoal"]{di
     <div class="menu-wrap">
     <button class="btn" data-act="openAgendaPage">Порядок денний</button>
     <button class="btn" data-act="tabGoals">Цілі</button>
+    <button class="btn" data-act="tabNews">Новини</button>
     <button class="btn ghost" id="btnLogout" hidden>Вийти</button>
     <button class="btn" data-act="newGoal">+ Ціль</button>
     <button class="btn primary" id="btnAddBranch">+ Гілка</button>
@@ -1133,6 +1302,19 @@ body.role-viewer [data-act="tabGoals"], body.role-viewer [data-act="newGoal"]{di
   </div>
   <div class="gl-modal" id="glDrawer" hidden></div>
 
+  <div class="page" id="newsPage" hidden>
+    <div class="page-head">
+      <button class="btn" data-act="closePage">&#8592; До мапи</button>
+      <div class="page-title">Новини</div>
+      <span class="af-count" id="newsPageCount"></span>
+      <div class="spacer"></div>
+      <div class="seg" id="newsViewSeg"><button data-n="view" data-v="me">Для мене</button><button data-n="view" data-v="all">Усі</button><button data-n="view" data-v="saved">Збережені</button></div>
+    </div>
+    <div class="page-body" id="newsPageBody"></div>
+  </div>
+  <div class="nw-modal" id="nwModal" hidden></div>
+  <div class="nw-toast" id="nwToast" hidden></div>
+
   <div class="page" id="dayPage" hidden>
     <div class="dm-head">
       <div class="dm-titles"><div class="dm-title" id="dmTitle"></div><div class="dm-sub" id="dmSub"></div></div>
@@ -1158,6 +1340,7 @@ body.role-viewer [data-act="tabGoals"], body.role-viewer [data-act="newGoal"]{di
     <button data-act="tabIdeas" data-tab="ideas"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg><span>Покращення</span><i class="tb-n mono" id="tabIdeaCount"></i></button>
     <button data-act="tabMap" data-tab="map"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h12M3 12h18M3 18h9"/><circle cx="18" cy="6" r="2"/><circle cx="15" cy="18" r="2"/></svg><span>Мапа</span></button>
     <button data-act="tabGoals" data-tab="goals"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><span>Цілі</span></button>
+    <button data-act="tabNews" data-tab="news"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M7.5 9h6M7.5 12.5h6M7.5 16h4"/></svg><span>Новини</span></button>
   </nav>
 </div>
 
@@ -1210,6 +1393,450 @@ try{
   firebaseReady = false;
   refs = { work: stubRef(), personal: stubRef(), legacy: stubRef() };
 }
+</script>
+
+<script>
+/* ============ НОВИНИ (прототип інтерфейсу) ============
+   Окрема сторінка-стрічка: «Головне за 6 годин», режими «Для мене» (за релевантністю),
+   «Усі» (за часом) і «Збережені», хронологічна стрічка справа, Telegram-пости, читалка
+   зі стислим викладом і кнопкою переходу на оригінал.
+   Зараз це ДЕМО: заголовки й тексти вигадані, картинки — випадкові фото (picsum.photos).
+   ITEMS береться з news.json, який раз на 6 год збирає news/collect.py; якщо файл недоступний — демо нижче
+   (план — roadmap/сайт/НОВИНИ-архітектура.md). Формат запису новини:
+   {id, s:джерело, topic, at:час(ms), title, lead, body:[абзаци] | text (для Telegram),
+    tldr:[пункти], image:url|null, url:оригінал, score:0–100, why, imp, also:[джерела]}
+   Прочитане, збережене й фільтри — лише в localStorage цього браузера; дошку не чіпає. */
+(function(){
+"use strict";
+const NKEY="setNewsProto.v1", EVERY_H=6, LOAD=Date.now(), LOW=45;
+let SCANNED=214;
+/* LIVE: undefined — стрічка вантажиться; false — news.json недоступний, показуємо демо;
+   {gen, every, brief} — справжні дані від збирача */
+let LIVE;
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pad=n=>String(n).padStart(2,"0");
+const hm=t=>{ const d=new Date(t); return pad(d.getHours())+":"+pad(d.getMinutes()); };
+const MG=["січня","лютого","березня","квітня","травня","червня","липня","серпня","вересня","жовтня","листопада","грудня"];
+const WD=["неділя","понеділок","вівторок","середа","четвер","пʼятниця","субота"];
+const dayKey=t=>{ const d=new Date(t); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); };
+const yKey=()=>{ const y=new Date(); y.setDate(y.getDate()-1); return dayKey(y); };
+function ago(t){
+  const m=Math.max(0,Math.round((Date.now()-t)/60000));
+  if(m<1) return "щойно"; if(m<60) return m+" хв тому";
+  if(dayKey(t)===dayKey(Date.now())) return Math.floor(m/60)+" год тому";
+  if(dayKey(t)===yKey()) return "вчора о "+hm(t);
+  const d=new Date(t); return d.getDate()+" "+MG[d.getMonth()]+" о "+hm(t);
+}
+function dayLabel(t){ if(dayKey(t)===dayKey(Date.now())) return "Сьогодні"; if(dayKey(t)===yKey()) return "Вчора"; const d=new Date(t); return d.getDate()+" "+MG[d.getMonth()]; }
+function runWindow(now){ const d=new Date(now); d.setMinutes(0,0,0); d.setHours(Math.floor(d.getHours()/EVERY_H)*EVERY_H); const last=d.getTime(); return {last, next:last+EVERY_H*3600000}; }
+function dur(ms){ const m=Math.max(0,Math.round(ms/60000)), h=Math.floor(m/60); return (h?h+" год ":"")+(m%60)+" хв"; }
+const host=u=>{ try{ return new URL(u).hostname.replace(/^www\./,""); }catch(e){ return u; } };
+
+/* ---------- джерела й теми (демо) ---------- */
+let SRC={
+  up:    {name:"Українська правда", short:"УП",  type:"RSS",      url:"https://www.pravda.com.ua/",  c:"#1645EE"},
+  sus:   {name:"Суспільне",         short:"С",   type:"RSS",      url:"https://suspilne.media/",     c:"#000000"},
+  ep:    {name:"Економічна правда", short:"ЕП",  type:"RSS",      url:"https://www.epravda.com.ua/", c:"#3F6B5C"},
+  dou:   {name:"DOU",               short:"DOU", type:"RSS",      url:"https://dou.ua/",             c:"#B0793C"},
+  dev:   {name:"dev.ua",            short:"dev", type:"Сайт",     url:"https://dev.ua/",             c:"#8B5C6E", err:"Сайт не віддав сторінку (403) — повтор у наступному прогоні"},
+  tgai:  {name:"AI-дайджест",       short:"AI",  type:"Telegram", handle:"@demo_ai",     url:"https://t.me/", c:"#4E8DA0"},
+  tgkyiv:{name:"Київ щодня",        short:"КЩ",  type:"Telegram", handle:"@demo_kyiv",   url:"https://t.me/", c:"#A0574B"},
+  tgedu: {name:"EdTech UA",         short:"ET",  type:"Telegram", handle:"@demo_edtech", url:"https://t.me/", c:"#7A8B4B"}
+};
+let TOPICS=["Освіта","Технології","Економіка","Україна","Світ","Київ","Культура"];
+let INTERESTS=["AI та освіта","Університети","Ринок IT","Економіка","Київ"];
+const isTg=i=>(SRC[i.s]||{}).type==="Telegram";
+/* оцінка для сортування: без моделі (score=null) новина не ховається й іде за часом */
+const sc=i=>i.score==null?LOW:i.score;
+const scored=()=>ITEMS.some(i=>i.score!=null);
+
+/* m — хвилин тому від відкриття сторінки */
+const DEMO=[
+ {id:"n1",s:"sus",topic:"Освіта",m:35,img:1,score:96,imp:1,also:["up","tgedu"],why:"AI та освіта · Університети",
+  title:"Університети запускають короткі програми з AI для викладачів: перші групи стартують у січні",
+  lead:"Кілька закладів вищої освіти оголосили безкоштовні інтенсиви, де викладачів навчать використовувати AI-інструменти в курсах і під час перевірки робіт.",
+  body:["Програми розраховані на 4–6 тижнів і поєднують онлайн-лекції з практикою: кожен учасник переробляє один зі своїх курсів, додаючи завдання з AI-асистентами.","Організатори кажуть, що головний запит від викладачів — не «як заборонити чат-боти», а як змінити оцінювання, щоб студенти показували власне мислення.","Реєстрація відкрита до кінця грудня, кількість місць у першій хвилі обмежена."],
+  tldr:["Інтенсиви на 4–6 тижнів, старт у січні","Фокус — оцінювання й дизайн курсів з AI","Реєстрація до кінця грудня"]},
+ {id:"t1",s:"tgai",topic:"Технології",m:20,score:87,why:"AI та освіта",
+  title:"Вийшла нова відкрита модель для української мови",
+  text:"Вийшла нова версія відкритої моделі для української мови 🇺🇦\n\nОбіцяють помітно кращу якість на юридичних і освітніх текстах. Ваги вже доступні, ліцензія — для некомерційного використання.\n\nТестуємо, огляд — завтра."},
+ {id:"t2",s:"tgkyiv",topic:"Київ",m:50,img:1,score:44,why:"Київ",
+  title:"Увечері на Подолі обмежать рух на двох вулицях",
+  text:"Сьогодні з 20:00 на Подолі обмежать рух на двох вулицях через ремонт мережі. Обʼїзд — через набережну. Громадський транспорт курсує звичними маршрутами."},
+ {id:"n2",s:"up",topic:"Україна",m:70,img:1,score:64,why:"Цифрові послуги",
+  title:"Ще 12 громад перевели комунальні послуги в один онлайн-кабінет",
+  lead:"Мешканці можуть передавати показники, оплачувати рахунки й подавати звернення в одному місці — без окремих сайтів кожного постачальника.",
+  body:["Кабінет працює на телефоні й компʼютері, вхід — через цифровий підпис або банківську авторизацію.","До кінця наступного року до системи планують приєднати ще кілька десятків громад."],
+  tldr:["+12 громад в одному кабінеті","Показники, оплата, звернення — в одному місці"]},
+ {id:"n3",s:"ep",topic:"Економіка",m:95,img:1,score:82,also:["dou"],why:"Ринок IT · Економіка",
+  title:"Попит на IT-фахівців у грудні зріс: найбільше шукають data- та AI-інженерів",
+  lead:"Кількість вакансій у технологічному секторі вперше за пів року перевищила минулорічні показники; найшвидше росте сегмент роботи з даними.",
+  body:["Найбільше нових вакансій — у продуктових компаніях і стартапах, що працюють з AI. Попит на junior-позиції залишається стриманим.","Аналітики радять кандидатам підтягувати навички роботи з даними та автоматизації — це найчастіші вимоги в нових оголошеннях."],
+  tldr:["Вакансій більше, ніж рік тому","Лідери — data та AI","Junior-ринок досі стриманий"]},
+ {id:"t3",s:"tgedu",topic:"Освіта",m:110,score:90,why:"AI та освіта",
+  title:"7 безкоштовних курсів для викладачів про AI в навчанні",
+  text:"Зібрали 7 безкоштовних курсів для викладачів про AI в навчанні — від основ промптингу до перевірки студентських робіт.\n\nСписок і посилання — у коментарях 👇"},
+ {id:"n4",s:"dou",topic:"Технології",m:130,img:1,score:91,why:"Ринок IT · AI",
+  title:"Опитування розробників: 7 з 10 щодня користуються AI-асистентами",
+  lead:"Найчастіше асистентів використовують для написання тестів, рефакторингу й пояснення чужого коду; найрідше — для архітектурних рішень.",
+  body:["Майже половина респондентів каже, що AI зекономив їм щонайменше годину на день, але третина скаржиться на помилки, які важко помітити.","Компанії дедалі частіше пишуть внутрішні правила: які дані можна передавати в асистенти, а які — ні."],
+  tldr:["70% користуються щодня","Найчастіше — тести й рефакторинг","Компанії вводять правила роботи з AI"]},
+ {id:"n5",s:"sus",topic:"Київ",m:160,img:1,score:58,why:"Київ",
+  title:"У Києві оновлять 40 зупинок громадського транспорту — з табло часу прибуття",
+  lead:"Нові павільйони отримають електронні табло, освітлення й зарядки для телефонів; перші зʼявляться на правому березі.",
+  body:["Роботи планують завершити до весни. Місця для нових табло обрали за кількістю пасажирів."],
+  tldr:["40 зупинок, табло й зарядки","Спершу — правий берег"]},
+ {id:"n6",s:"up",topic:"Світ",m:200,img:1,score:79,why:"Університети",
+  title:"Європейські університети розширюють програми обміну для українських студентів",
+  lead:"Більше місць зʼявиться на короткострокових програмах — від одного семестру до літніх шкіл, зокрема з компʼютерних наук.",
+  body:["Подати заявку можна через свій університет; частина програм покриває проживання й дорогу.","Найбільше нових місць — у технічних і педагогічних напрямах."],
+  tldr:["Більше місць на семестр і літні школи","Частина програм із покриттям витрат"]},
+ {id:"n7",s:"ep",topic:"Економіка",m:250,score:52,why:"Економіка",
+  title:"Ціни на продукти в грудні: що подорожчало найбільше",
+  lead:"Найпомітніше зросли ціни на овочі та молочні продукти, натомість крупи й олія подешевшали.",
+  body:["Економісти пояснюють сезонністю та дорожчою логістикою; до весни очікують стабілізації."],
+  tldr:["Дорожчають овочі й молочка","Крупи й олія — дешевшають"]},
+ {id:"n8",s:"dev",topic:"Технології",m:290,img:1,score:74,why:"AI та освіта",
+  title:"Український стартап залучив інвестиції на платформу з AI-тьютором",
+  lead:"Платформа підлаштовує завдання під рівень студента й пояснює помилки; гроші підуть на вихід на ринки Європи.",
+  body:["Зараз сервісом користуються кілька десятків шкіл і два університети. Команда планує подвоїтися протягом року."],
+  tldr:["AI-тьютор для шкіл і вишів","Інвестиції — на вихід у Європу"]},
+ {id:"n9",s:"sus",topic:"Культура",m:330,img:1,score:33,why:"Київ",
+  title:"Новорічні вихідні в Києві: 10 подій, які варто відвідати",
+  lead:"Концерти, ярмарки, кіно просто неба й вистави для дітей — добірка на найближчі вихідні.",
+  body:["Більшість подій безкоштовні, на деякі потрібна попередня реєстрація."],
+  tldr:["10 подій на вихідні","Більшість — безкоштовні"]},
+ {id:"t4",s:"tgai",topic:"Технології",m:380,score:62,why:"AI",
+  title:"Чому AI-агенти досі погано справляються з довгими задачами",
+  text:"Короткий тред: чому AI-агенти поки що погано справляються з довгими задачами і що з цим роблять дослідники.\n\n5 пунктів без хайпу ↓"},
+ {id:"n10",s:"up",topic:"Світ",m:900,img:1,score:70,why:"AI",
+  title:"Великі техкомпанії домовилися про спільні правила маркування AI-контенту",
+  lead:"Згенеровані зображення й відео отримуватимуть невидиму позначку, яку зможуть перевірити соцмережі та медіа.",
+  body:["Угода добровільна, але підписанти обіцяють запровадити маркування протягом року."],
+  tldr:["Невидимі позначки на AI-контенті","Запровадять протягом року"]},
+ {id:"t5",s:"tgedu",topic:"Освіта",m:1000,score:66,why:"AI та освіта",
+  title:"62% студентів хочуть чітких правил щодо AI на парах",
+  text:"Опитування серед студентів: 62% хотіли б, щоб викладачі на початку курсу прямо пояснювали, коли можна користуватися AI, а коли — ні.\n\nЦікаво, як у вас?"},
+ {id:"n11",s:"sus",topic:"Освіта",m:1300,img:1,score:85,also:["up"],why:"Університети",
+  title:"Вступ-2027: які зміни обговорюють для магістратури",
+  lead:"Серед ідей — більше ваги мотиваційному есе й співбесіді, а також гнучкіші строки подання документів.",
+  body:["Остаточні правила мають оприлюднити навесні. Зараз триває обговорення з університетами.","Абітурієнтам радять стежити за оновленнями на сайтах обраних вишів."],
+  tldr:["Більше ваги есе й співбесіді","Правила — навесні"]}
+];
+/* що «знайде» кнопка «Оновити зараз» у демо */
+const POOL=[
+ {id:"r1",s:"dou",topic:"Технології",m:3,img:1,score:84,why:"Ринок IT",
+  title:"Нове дослідження зарплат: як змінилися доходи AI-інженерів за рік",
+  lead:"Медіанна зарплата в сегменті зросла швидше, ніж у середньому по ринку; найбільший стрибок — на middle-рівні.",
+  body:["Дані зібрані з анонімних анкет; повний звіт з розбивкою за містами — на сайті."],
+  tldr:["AI-інженери — найшвидше зростання","Найбільший стрибок — middle"]},
+ {id:"r2",s:"tgedu",topic:"Освіта",m:1,score:72,why:"AI та освіта",
+  title:"Шаблон силабусу з правилами використання AI",
+  text:"Поділилися шаблоном розділу силабусу про використання AI: що дозволено, що ні і як позначати допомогу асистента.\n\nМожна брати й адаптувати під свій курс."}
+];
+const IMG=id=>"https://picsum.photos/seed/set-news-"+id+"/960/540";
+const mk=(x,fresh)=>Object.assign({}, x, {at:Date.now()-x.m*60000, image:x.img?IMG(x.id):null, url:SRC[x.s].url, fresh:!!fresh});
+let ITEMS=[];
+
+/* ---------- стан ---------- */
+function loadSt(){ try{ return JSON.parse(localStorage.getItem(NKEY)||"{}")||{}; }catch(e){ return {}; } }
+const PAGE=24, PAGE_TG=9;
+const st=Object.assign({view:"me", topic:"all", src:"all", unread:false, read:{}, saved:{}, lastSeen:0}, loadSt(),
+  {q:"", busy:false, open:null, showLow:false, manualAt:null, lim:PAGE, limTg:PAGE_TG});
+function save(){ try{ localStorage.setItem(NKEY, JSON.stringify({view:st.view, topic:st.topic, src:st.src, unread:st.unread, read:st.read, saved:st.saved, lastSeen:st.lastSeen})); }catch(e){} }
+
+/* ---------- справжня стрічка: news.json від збирача (news/collect.py, GitHub Actions) ----------
+   На GitHub Pages файл береться з гілки news-data репозиторію; локально — news.json поруч зі сторінкою. */
+const RAW="https://raw.githubusercontent.com/nsinko393-svg/SET_roadmap/news-data/news.json";
+const NEWS_URLS=/github\.io$/.test(location.hostname) ? [RAW] : ["news.json", RAW];
+async function fetchNews(){
+  for(const u of NEWS_URLS){
+    try{
+      const r=await fetch(u+"?t="+Date.now(), {cache:"no-store"});
+      if(!r.ok) continue;
+      const d=await r.json();
+      if(d && Array.isArray(d.items) && d.sources) return d;
+    }catch(e){}
+  }
+  return null;
+}
+function applyLive(d, keepFresh){
+  const src={};
+  Object.keys(d.sources).forEach(k=>{ const s=d.sources[k];
+    src[k]={name:s.name, short:s.short||s.name.slice(0,2), type:s.type, handle:s.handle||"", url:s.url, c:s.c||"#555555",
+      err:s.ok===false ? "Не вдалося забрати в останньому прогоні — повтор у наступному" : null}; });
+  const before=new Set(ITEMS.map(i=>i.id)), wasFresh=new Set(ITEMS.filter(i=>i.fresh).map(i=>i.id)), seen=st.lastSeen||0;
+  SRC=src;
+  TOPICS=(d.topics||[]).concat(["Інше"]);
+  INTERESTS=d.interests||[];
+  SCANNED=(d.stats&&d.stats.fetched)||0;
+  LIVE={gen:Date.parse(d.generated_at)||Date.now(), every:d.every_hours||EVERY_H, brief:d.brief||[]};
+  ITEMS=d.items.filter(i=>src[i.s] && i.title).map(i=>{ const at=Date.parse(i.at_iso)||LIVE.gen; return {
+    id:i.id, s:i.s, topic:i.topic||"Інше", at, title:i.title, lead:i.lead||"", text:i.text||"",
+    body:i.body&&i.body.length?i.body:null, tldr:i.tldr&&i.tldr.length?i.tldr:null, image:i.image||null, url:i.url,
+    score:i.score==null?null:i.score, why:i.why||"", imp:!!i.imp, also:i.also||[],
+    fresh: keepFresh ? (!before.has(i.id) || wasFresh.has(i.id)) : (seen>0 && at>seen) }; });
+  /* збережені живуть у браузері й після того, як збирач прибере їх зі стрічки */
+  const have=new Set(ITEMS.map(i=>i.id));
+  Object.keys(st.saved).forEach(id=>{ const v=st.saved[id]; if(v && typeof v==="object" && !have.has(id) && SRC[v.s]) ITEMS.push(Object.assign({}, v, {fresh:false})); });
+  Object.keys(st.read).forEach(id=>{ if(!have.has(id) && !st.saved[id]) delete st.read[id]; });
+  if(st.topic!=="all" && !TOPICS.includes(st.topic)) st.topic="all";
+  if(st.src!=="all" && !SRC[st.src]) st.src="all";
+  st.lastSeen=Date.now(); save();
+}
+let started=false;
+function startLive(){
+  if(started) return; started=true; st.busy=true;
+  fetchNews().then(d=>{
+    st.busy=false;
+    if(d) applyLive(d,false);
+    else { LIVE=false; ITEMS=DEMO.map(x=>mk(x)); }
+    draw(); if(st.open) drawModal();
+  });
+}
+
+function visible(){
+  const q=st.q.trim().toLowerCase();
+  let list=ITEMS.filter(i=>(st.topic==="all"||i.topic===st.topic) && (st.src==="all"||i.s===st.src) && (!st.unread||!st.read[i.id]) &&
+    (!q || (i.title+" "+(i.lead||"")+" "+(i.text||"")+" "+(i.body||[]).join(" ")).toLowerCase().includes(q)));
+  if(st.view==="saved") list=list.filter(i=>st.saved[i.id]);
+  let hidden=0;
+  if(st.view==="me" && !st.showLow){ const keep=list.filter(i=>sc(i)>=LOW); hidden=list.length-keep.length; list=keep; }
+  list.sort(st.view==="me" ? (a,b)=>sc(b)-sc(a)||b.at-a.at : (a,b)=>b.at-a.at);
+  return {list, hidden};
+}
+
+/* ---------- шматки розмітки ---------- */
+const BM='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>';
+const srcTag=i=>{ const s=SRC[i.s]; return '<span class="nw-src" style="--c:'+s.c+'"><span class="d"></span>'+esc(s.name)+'</span>'; };
+const kicker=i=>'<span>'+esc(i.topic)+'</span>'+(i.imp?'<span class="imp">● Важливо</span>':'');
+const badges=i=>(i.fresh?'<span class="nw-badge new">Нове</span>':'')+(st.read[i.id]?'<span class="nw-badge">✓ Прочитано</span>':'');
+const why=i=>st.view==="me" && i.why && i.score!=null ? '<div class="nw-why"><b>Чому вам:</b> '+esc(i.why)+' · збіг '+i.score+'%</div>' : '';
+function imgBox(i, cls){
+  const s=SRC[i.s];
+  return '<div class="nw-img'+(i.image?'':' noimg')+(cls?' '+cls:'')+'" data-src="'+esc(s.short)+'" style="--c:'+s.c+'">'+
+    (i.image?'<img src="'+esc(i.image)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add(\'noimg\');this.remove()">':'')+'</div>';
+}
+function tools(i){
+  return '<span class="nw-tools"><button class="nw-ico'+(st.saved[i.id]?' on':'')+'" data-n="save" data-id="'+i.id+'" title="'+(st.saved[i.id]?'Прибрати зі збережених':'Зберегти на потім')+'" aria-label="Зберегти">'+BM+'</button>'+
+    '<a class="nw-ico" href="'+esc(i.url)+'" target="_blank" rel="noopener" data-n="out" data-id="'+i.id+'" title="Відкрити оригінал · '+esc(host(i.url))+'" aria-label="Відкрити оригінал">↗</a></span>';
+}
+const meta=i=>'<div class="nw-meta">'+srcTag(i)+'<span class="nw-time">'+ago(i.at)+'</span>'+badges(i)+tools(i)+'</div>';
+const hero=i=>'<article class="nw-card nw-hero" tabindex="0" data-n="open" data-id="'+i.id+'">'+imgBox(i)+
+  '<div class="nw-card"><div class="nw-kicker">'+kicker(i)+'</div><h2>'+esc(i.title)+'</h2><p class="nw-lead">'+esc(i.lead)+'</p>'+why(i)+meta(i)+'</div></article>';
+const card=i=>'<article class="nw-card" tabindex="0" data-n="open" data-id="'+i.id+'">'+imgBox(i)+
+  '<div class="nw-kicker">'+kicker(i)+'</div><h3>'+esc(i.title)+'</h3><p class="nw-lead">'+esc(i.lead)+'</p>'+why(i)+meta(i)+'</article>';
+function post(i){
+  const s=SRC[i.s];
+  return '<article class="nw-post" tabindex="0" data-n="open" data-id="'+i.id+'"><div class="nw-post-h"><span class="nw-ava" style="--c:'+s.c+'">'+esc(s.short)+'</span>'+
+    '<div><b>'+esc(s.name)+'</b><div class="hd">'+esc(s.handle||"")+' · '+ago(i.at)+'</div></div></div>'+
+    (i.image?imgBox(i):'')+'<div class="txt">'+esc(i.text)+'</div><div class="nw-meta">'+badges(i)+tools(i)+'</div></article>';
+}
+/* останній і наступний прогін: зі справжніх даних — за часом news.json, у демо — за годинником */
+function runTimes(now){
+  if(LIVE){   /* розклад у .github/workflows/news.yml: 04, 10, 16, 22 UTC */
+    const every=LIVE.every*3600000, off=4*3600000, b=Math.floor((now-off)/every)*every+off;
+    return {last:LIVE.gen, next: LIVE.gen>=b-10*60000 ? b+every : b, every}; }
+  const w=runWindow(now); return {last:Math.max(w.last, st.manualAt||0), next:w.next, every:EVERY_H*3600000};
+}
+function top(){
+  const now=Date.now(), r=runTimes(now), p=Math.max(0,Math.min(100,Math.round((now-r.last)/r.every*100))), d=new Date(now), n=Object.keys(SRC).length;
+  const late=r.next<=now, label=LIVE===undefined ? 'Завантажую стрічку…' :
+    'Оновлено '+(dayKey(r.last)===dayKey(now)?'о '+hm(r.last):ago(r.last))+' · '+(late?'наступне — ось-ось':'наступне о '+hm(r.next)+' <span class="mono">(через '+dur(r.next-now)+')</span>');
+  const btn=st.busy ? '<span class="nw-spin">↻</span> '+(LIVE===false?'Перевіряю '+n+' джерел…':'Завантажую…') : (LIVE?'↻ Перевірити оновлення':'↻ Оновити зараз');
+  return '<div><div class="nw-date">'+WD[d.getDay()]+', '+d.getDate()+' '+MG[d.getMonth()]+'</div><h1 class="nw-h1">Новини для вас</h1></div><span class="sp"></span>'+
+    '<div class="nw-sync"><span class="st" title="Збирач перевіряє джерела кожні '+(LIVE?LIVE.every:EVERY_H)+' год (приблизно о 00, 06, 12 і 18 год за Києвом)"><span class="nw-ring" style="--p:'+p+'"></span>'+label+'</span>'+
+    '<button class="btn sm" data-n="refresh"'+(st.busy?' disabled':'')+'>'+btn+'</button></div>';
+}
+function brief(){
+  const hrs=LIVE?LIVE.every:EVERY_H, since=Date.now()-hrs*3600000, byId=id=>ITEMS.find(i=>i.id===id);
+  let best=LIVE ? LIVE.brief.map(byId).filter(Boolean) : [];
+  const useScore=scored();
+  if(!best.length){   /* без моделі — найсвіжіше з різних джерел, спершу сайти */
+    const used=new Set();
+    best=ITEMS.filter(i=>i.at>=since).sort((a,b)=>(useScore?sc(b)-sc(a):0)||(isTg(a)-isTg(b))||b.at-a.at)
+      .filter(i=>!used.has(i.s) && used.add(i.s)).slice(0,3);
+  }
+  if(!best.length) return "";
+  return '<section class="nw-brief"><div><h2>'+(useScore?'Головне':'Останнє')+' за '+hrs+' годин</h2><ol>'+
+    best.map(i=>'<li><span class="lnk" role="button" tabindex="0" data-n="open" data-id="'+i.id+'">'+esc(i.title)+'</span> <span class="nw-src-in">— '+esc(SRC[i.s].name)+'</span></li>').join("")+'</ol></div>'+
+    '<div class="nw-brief-r"><div class="nw-stat"><b class="mono">'+SCANNED+'</b><span>'+(LIVE?'публікацій переглянуто в останньому прогоні':'публікацій переглянуто')+'</span></div>'+
+    '<div class="nw-stat"><b class="mono">'+ITEMS.length+'</b><span>'+(LIVE&&!useScore?'у стрічці за кілька днів':'відібрано для вас')+'</span></div>'+
+    '<div class="nw-topics"><b>Ваші теми:</b> '+INTERESTS.map(t=>'<span class="nw-tag">'+esc(t)+'</span>').join("")+'</div></div></section>';
+}
+function chips(){
+  return ["all"].concat(TOPICS).map(t=>{
+    const n=t==="all"?ITEMS.length:ITEMS.filter(i=>i.topic===t).length; if(t!=="all" && !n) return "";
+    return '<button class="nw-chip'+(st.topic===t?' on':'')+'" data-n="topic" data-v="'+esc(t)+'">'+(t==="all"?'Усі теми':esc(t))+'<i>'+n+'</i></button>';
+  }).join("");
+}
+function feed(list){
+  let h="", last="";
+  const all=list.slice().sort((a,b)=>b.at-a.at), FEED_MAX=80;
+  all.slice(0,FEED_MAX).forEach(i=>{
+    const dl=dayLabel(i.at); if(dl!==last){ h+='<div class="nw-day">'+dl+'</div>'; last=dl; }
+    h+='<button class="nw-fi'+(i.imp?' imp':'')+(st.read[i.id]?' read':'')+'" data-n="open" data-id="'+i.id+'"><span class="t">'+hm(i.at)+'</span>'+
+      '<span><span class="h">'+esc(i.title)+'</span><span class="s">'+esc(SRC[i.s].name)+(isTg(i)?' · Telegram':'')+'</span></span></button>';
+  });
+  if(all.length>FEED_MAX) h+='<div class="nw-srcs-f">Показано '+FEED_MAX+' найсвіжіших з '+all.length+'. Звузьте тему чи джерело, щоб побачити решту.</div>';
+  return '<section class="nw-feed"><div class="nw-feed-h">Стрічка<span class="sp"></span><button class="nw-link" data-n="markall">Усе прочитано</button></div>'+(h||'<div class="nw-srcs-f">Порожньо</div>')+'</section>';
+}
+function sources(){
+  const w=runTimes(Date.now());
+  return '<section class="nw-srcs"><div class="nw-feed-h">Джерела · '+Object.keys(SRC).length+'<span class="sp"></span>'+(st.src!=="all"?'<button class="nw-link" data-n="src" data-v="all">Показати всі</button>':'')+'</div>'+
+    Object.keys(SRC).map(k=>{ const s=SRC[k], n=ITEMS.filter(i=>i.s===k).length;
+      return '<button class="nw-sr'+(st.src===k?' on':'')+'" data-n="src" data-v="'+k+'"><span class="nw-ava sm" style="--c:'+s.c+'">'+esc(s.short)+'</span>'+
+        '<span class="nm"><b>'+esc(s.name)+'</b><span class="ty">'+s.type+(s.handle?' · '+esc(s.handle):' · '+esc(host(s.url)))+'</span>'+(s.err?'<span class="er">⚠ '+esc(s.err)+'</span>':'')+'</span>'+
+        '<span class="ct mono">'+n+'</span></button>'; }).join("")+
+    '<div class="nw-srcs-f"><span>Перевірка кожні '+(LIVE?LIVE.every:EVERY_H)+' год · останній прогін '+(dayKey(w.last)===dayKey(Date.now())?'о '+hm(w.last):ago(w.last))+'</span><button class="btn sm" data-n="addsrc">+ Додати джерело</button></div></section>';
+}
+function body(){
+  const {list, hidden}=visible(), sites=list.filter(i=>!isTg(i)), posts=list.filter(isTg);
+  let main="";
+  if(LIVE===undefined){
+    main='<div class="nw-empty">Завантажую стрічку…</div>';
+  } else if(!list.length){
+    main='<div class="nw-empty">'+(st.view==="saved" ? 'Збережених новин ще немає. Натисніть закладку на картці, щоб відкласти новину на потім.' : 'Нічого не знайдено за цими фільтрами.')+'</div>';
+  } else {
+    const h=sites.find(i=>i.image), rest=sites.filter(i=>i!==h);
+    if(h) main+=hero(h);
+    if(rest.length) main+='<section><div class="nw-sec-h">'+(st.view==="me"?'Ще для вас':st.view==="saved"?'Збережене':'Останні публікації')+'</div><div class="nw-cards">'+rest.slice(0,st.lim).map(card).join("")+'</div></section>';
+    if(rest.length>st.lim) main+='<button class="nw-more" data-n="page" data-v="lim">Показати ще '+Math.min(PAGE,rest.length-st.lim)+' з '+(rest.length-st.lim)+'</button>';
+    if(posts.length) main+='<section><div class="nw-sec-h">Telegram-канали</div><div class="nw-tg">'+posts.slice(0,st.limTg).map(post).join("")+'</div></section>';
+    if(posts.length>st.limTg) main+='<button class="nw-more" data-n="page" data-v="limTg">Ще пости з каналів — '+(posts.length-st.limTg)+'</button>';
+  }
+  if(hidden) main+='<button class="nw-more" data-n="more">Показати ще '+hidden+' — менш релевантні для вас</button>';
+  else if(st.view==="me" && st.showLow) main+='<button class="nw-more" data-n="more">Сховати менш релевантні</button>';
+  return '<div class="nw-grid"><div class="nw-main">'+main+'</div><aside class="nw-aside">'+feed(list)+sources()+'</aside></div>';
+}
+
+/* ---------- малювання ---------- */
+let root=null;
+function draw(){
+  if(!root) return;
+  const note=root.querySelector("#nwNote");
+  if(note){
+    note.hidden = LIVE===undefined || (LIVE && scored());
+    note.innerHTML = LIVE===false ?
+      '<b>Демо</b><span>Стрічку від збирача не вдалося завантажити, тож тут вигадані приклади: заголовки, тексти й Telegram-канали, картинки — випадкові фото.</span>' :
+      '<b>Без AI</b><span>Оцінка «наскільки вам цікаво» й короткий виклад зʼявляться, коли в репозиторії буде ключ Claude API. Поки що новини йдуть за часом, а теми визначено за ключовими словами.</span>';
+  }
+  root.querySelector("#nwTop").innerHTML=top();
+  root.querySelector("#nwBrief").innerHTML=st.view==="saved"?"":brief();
+  root.querySelector("#nwChips").innerHTML=chips();
+  root.querySelector("#nwBody").innerHTML=body();
+  const cb=root.querySelector('[data-n="unread"]'); if(cb) cb.checked=st.unread;
+  document.querySelectorAll("#newsViewSeg button").forEach(b=>b.setAttribute("aria-pressed", b.dataset.v===st.view));
+  const unread=ITEMS.filter(i=>!st.read[i.id]).length, c=document.getElementById("newsPageCount");
+  if(c) c.textContent=unread ? unread+" непрочитаних" : "усе прочитано";
+}
+window.renderNewsProto=function(el){
+  if(el.dataset.built!=="1"){
+    el.innerHTML='<div class="nw">'+
+      '<div class="nw-demo" id="nwNote" hidden></div>'+
+      '<div class="nw-top" id="nwTop"></div><div id="nwBrief"></div>'+
+      '<div class="nw-filters"><div class="nw-chips" id="nwChips"></div><span class="sp"></span>'+
+      '<label class="nw-check"><input type="checkbox" data-n="unread"> Лише непрочитані</label>'+
+      '<input class="nw-search" type="search" placeholder="Пошук у новинах" data-n="q" autocomplete="off"></div>'+
+      '<div id="nwBody"></div></div>';
+    el.dataset.built="1";
+  }
+  root=el; startLive(); draw();
+};
+
+/* ---------- читалка ---------- */
+function drawModal(){
+  const m=document.getElementById("nwModal"); if(!m) return;
+  const i=st.open && ITEMS.find(x=>x.id===st.open);
+  if(!i){ m.hidden=true; m.innerHTML=""; return; }
+  /* also: у демо — ключі джерел, у справжніх даних — {s, url} конкретної статті */
+  const s=SRC[i.s], tg=isTg(i), sim=(i.also||[]).map(a=>typeof a==="string" ? SRC[a] : (SRC[a.s] && {name:SRC[a.s].name, url:a.url})).filter(Boolean);
+  const bodyHtml = tg ? '<p class="tg">'+esc(i.text)+'</p>' : (i.lead?'<p class="lead">'+esc(i.lead)+'</p>':'')+(i.body||[]).map(p=>'<p>'+esc(p)+'</p>').join("");
+  m.innerHTML='<div class="nw-mb" data-n="close"></div><div class="nw-mc" role="dialog" aria-modal="true" aria-label="'+esc(i.title)+'">'+
+    '<div class="nw-mh">'+srcTag(i)+'<span class="nw-time">'+hm(i.at)+' · '+ago(i.at)+'</span><span class="sp"></span>'+
+    '<button class="btn icon sm" data-n="step" data-v="-1" title="Попередня (←)" aria-label="Попередня">‹</button><button class="btn icon sm" data-n="step" data-v="1" title="Наступна (→)" aria-label="Наступна">›</button>'+
+    '<button class="btn icon sm" data-n="close" title="Закрити (Esc)" aria-label="Закрити">✕</button></div>'+
+    '<div class="nw-mbody">'+(i.image?imgBox(i,"wide"):"")+'<div class="nw-art"><div class="nw-kicker">'+kicker(i)+'</div><h2>'+esc(tg?s.name:i.title)+'</h2>'+
+    (i.tldr?'<div class="nw-tldr"><b>Коротко</b><ul>'+i.tldr.map(t=>'<li>'+esc(t)+'</li>').join("")+'</ul></div>':'')+
+    '<div class="nw-body">'+bodyHtml+'</div>'+
+    (i.why?'<div class="nw-why"><b>Чому вам:</b> '+esc(i.why)+' · збіг '+i.score+'%</div>':'')+
+    (sim.length?'<div class="nw-also"><b>Також пишуть:</b>'+sim.map(x=>'<a href="'+esc(x.url)+'" target="_blank" rel="noopener">'+esc(x.name)+' ↗</a>').join("")+'</div>':'')+
+    '</div></div><div class="nw-mf"><a class="btn primary" href="'+esc(i.url)+'" target="_blank" rel="noopener">'+(tg?'Відкрити пост у Telegram':'Читати оригінал')+' · '+esc(host(i.url))+' ↗</a>'+
+    '<button class="btn" data-n="save" data-id="'+i.id+'">'+(st.saved[i.id]?'★ Збережено':'☆ Зберегти')+'</button><span class="sp"></span>'+
+    '<button class="btn ghost sm" data-n="unreadOne" data-id="'+i.id+'">Позначити непрочитаною</button></div></div>';
+  m.hidden=false;
+  const mb=m.querySelector(".nw-mbody"); if(mb) mb.scrollTop=0;
+}
+function openItem(id){ if(!ITEMS.some(x=>x.id===id)) return; st.open=id; st.read[id]=true; save(); drawModal(); draw(); }
+function closeModal(){ if(!st.open) return; st.open=null; drawModal(); }
+function step(d){ const l=visible().list, k=l.findIndex(x=>x.id===st.open); if(k<0||!l.length) return; openItem(l[(k+d+l.length)%l.length].id); }
+
+let toastT=null;
+function toast(msg){ const t=document.getElementById("nwToast"); if(!t) return; t.textContent=msg; t.hidden=false; clearTimeout(toastT); toastT=setTimeout(()=>{ t.hidden=true; }, 2800); }
+function refresh(){
+  if(st.busy) return;
+  if(LIVE){   /* сторінка не запускає збирач — лише підтягує свіжий news.json */
+    st.busy=true; draw();
+    const gen=LIVE.gen;
+    fetchNews().then(d=>{
+      st.busy=false;
+      if(!d){ draw(); toast("Не вдалося завантажити стрічку. Спробуйте трохи згодом"); return; }
+      const before=new Set(ITEMS.map(i=>i.id));
+      applyLive(d,true);
+      const add=ITEMS.filter(i=>!before.has(i.id)).length;
+      draw(); if(st.open) drawModal();
+      toast(add ? "Нових публікацій: "+add : LIVE.gen===gen ? "Нового поки немає. Наступна перевірка джерел о "+hm(runTimes(Date.now()).next) : "Стрічку оновлено");
+    });
+    return;
+  }
+  st.busy=true; draw();
+  setTimeout(()=>{
+    const add=POOL.splice(0,2).map(x=>mk(x,true)); ITEMS=add.concat(ITEMS);
+    st.manualAt=Date.now(); st.busy=false; draw();
+    toast(add.length ? "Знайдено нових публікацій: "+add.length+" (демо)" : "Нових публікацій немає");
+  }, 1600);
+}
+
+/* ---------- події ---------- */
+document.addEventListener("click", e=>{
+  const t=e.target.closest && e.target.closest("[data-n]"); if(!t) return;
+  if(!t.closest("#newsPage") && !t.closest("#nwModal")) return;
+  const n=t.dataset.n, id=t.dataset.id;
+  if(n==="out"){ st.read[id]=true; save(); setTimeout(()=>{ draw(); if(st.open) drawModal(); },0); return; }   /* посилання відкривається саме */
+  if(t.tagName==="INPUT") return;
+  if(n==="open") openItem(id);
+  else if(n==="close") closeModal();
+  else if(n==="step") step(Number(t.dataset.v));
+  else if(n==="save"){
+    if(st.saved[id]) delete st.saved[id];
+    else { const it=ITEMS.find(x=>x.id===id); st.saved[id] = LIVE && it ? Object.assign({}, it, {fresh:false}) : true; }
+    save(); draw(); if(st.open) drawModal(); }
+  else if(n==="unreadOne"){ delete st.read[id]; save(); closeModal(); draw(); }
+  else if(n==="view"){ st.view=t.dataset.v; st.showLow=false; resetPage(); save(); draw(); }
+  else if(n==="topic"){ st.topic=t.dataset.v; resetPage(); save(); draw(); }
+  else if(n==="src"){ st.src = st.src===t.dataset.v ? "all" : t.dataset.v; resetPage(); save(); draw(); }
+  else if(n==="more"){ st.showLow=!st.showLow; draw(); }
+  else if(n==="page"){ st[t.dataset.v]+= t.dataset.v==="lim" ? PAGE : PAGE_TG; draw(); }
+  else if(n==="markall"){ visible().list.forEach(i=>{ st.read[i.id]=true; }); save(); draw(); }
+  else if(n==="refresh") refresh();
+  else if(n==="addsrc") toast(LIVE ? "Нове джерело додається у файл news/sources.yaml у репозиторії. Збирач підхопить його в наступному прогоні" : "Додавання джерел зʼявиться разом зі збирачем новин");
+});
+function resetPage(){ st.lim=PAGE; st.limTg=PAGE_TG; }
+document.addEventListener("input", e=>{ if(e.target.dataset && e.target.dataset.n==="q" && e.target.closest("#newsPage")){ st.q=e.target.value; resetPage(); draw(); } });
+document.addEventListener("change", e=>{ if(e.target.dataset && e.target.dataset.n==="unread" && e.target.closest("#newsPage")){ st.unread=e.target.checked; save(); draw(); } });
+document.addEventListener("keydown", e=>{
+  const m=document.getElementById("nwModal");
+  if(m && !m.hidden){
+    if(e.key==="Escape"){ e.preventDefault(); e.stopImmediatePropagation(); closeModal(); }
+    else if(e.key==="ArrowRight"||e.key==="ArrowLeft"){ e.preventDefault(); step(e.key==="ArrowRight"?1:-1); }
+    return;
+  }
+  const a=e.target.closest && e.target.closest('#newsPage [data-n="open"]');
+  if(a && (a.tagName==="ARTICLE"||a.classList.contains("lnk")) && (e.key==="Enter"||e.key===" ") && e.target===a){ e.preventDefault(); openItem(a.dataset.id); }
+}, true);
+setInterval(()=>{ const p=document.getElementById("newsPage"); if(root && p && !p.hidden && !st.busy){ const tp=root.querySelector("#nwTop"); if(tp) tp.innerHTML=top(); } }, 30000);
+window.newsProto={ open:openItem, close:closeModal, get items(){ return ITEMS; } };
+})();
 </script>
 
 <script>
@@ -1969,7 +2596,7 @@ const viewCats = () => workHidden() ? state.categories.filter(c=>catScope(c)!=="
 const canEditMarker = m =>!isViewer() || (VIEWER_CAN.editOwnTasks && !!m.by && m.by===me);
 const VIEWER_BLOCKED = new Set(["addBranch","addPhaseAfter","appendPhase","branchColor","delBranch","delCategory","delPhase",
   "editBranch","editCategory","moveCat","movePhase","phaseColor","shiftBranch","splitPhase","selPhase","applyJson","resetAll",
-  "openDataPage","openIdeasPage","addIdea","ideaDelete","ideaToTracker","toggleIdea","tabIdeas","tabGoals","newGoal","addMarkerAtToday","doMigrate","hideWork","hideWorkDate"]);
+  "openDataPage","openIdeasPage","addIdea","ideaDelete","ideaToTracker","toggleIdea","tabIdeas","tabGoals","tabNews","newGoal","addMarkerAtToday","doMigrate","hideWork","hideWorkDate"]);
 const MARKER_ACTS = new Set(["toggleDone","cyclePriority","mShape","mColor","pickFile","delFile","delMarker","makeRepeats"]);
 const ui = { px: 11, sel:null, q:"", dragging:null,
   view:"dashboard", focusId:null, page:null, agendaFilter:"all", chainCreate:false, agendaWeekStart:null,
@@ -2862,6 +3489,8 @@ function render(){
   document.getElementById("dayPage").hidden = ui.page!=="day";
   document.getElementById("goalsPage").hidden = ui.page!=="goals";
   if(ui.page!=="goals") document.getElementById("glDrawer").hidden = true;
+  document.getElementById("newsPage").hidden = ui.page!=="news";
+  if(ui.page!=="news" && window.newsProto) window.newsProto.close();
   const appEl = document.querySelector(".app");
   appEl.dataset.page = ui.page || "map";
   document.querySelectorAll("#tabbar button").forEach(b=>b.setAttribute("aria-pressed", b.dataset.tab===(ui.page||"map")));
@@ -2870,6 +3499,7 @@ function render(){
   if(ui.page==="ideas") renderIdeasPage();
   if(ui.page==="agenda") renderAgendaPageContent();
   if(ui.page==="goals" && window.renderGoalsProto) window.renderGoalsProto(document.getElementById("goalsPageBody"));
+  if(ui.page==="news" && window.renderNewsProto) window.renderNewsProto(document.getElementById("newsPageBody"));
   ws.classList.toggle("is-focus", ui.view==="focus");
   document.querySelector(".rail").classList.toggle("mini", ui.view==="focus");
   if(keepScroll){ cv.scrollLeft = keepScroll.x; cv.scrollTop = keepScroll.y; keepScroll=null; }
@@ -3211,6 +3841,7 @@ document.addEventListener("click", e=>{
   if(act==="tabIdeas"){ ui.page="ideas"; ui.sel=null; render(); return; }
   if(act==="tabMap"){ ui.page=null; ui.sel=null; render(); return; }
   if(act==="tabGoals"){ ui.page="goals"; ui.sel=null; render(); return; }
+  if(act==="tabNews"){ ui.page="news"; ui.sel=null; render(); return; }
   if(act==="newGoal"){ ui.page="goals"; ui.sel=null; if(window.goalsProto) window.goalsProto.openNew(); render(); return; }
   if(act==="dmSelDay"){ dmGo(a.dataset.date); return; }
   if(act==="dmToday"){ dmGo(todayISO()); return; }
