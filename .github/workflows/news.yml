@@ -1,5 +1,5 @@
 # Збирач стрічки «Новини» для сторінки index.html.
-# Кожні 6 год забирає нові публікації з джерел у news/sources.yaml і кладе news.json
+# Щодня о 09:00 і 19:00 за Києвом забирає нові публікації з джерел у news/sources.yaml і кладе news.json
 # в окрему гілку news-data (без історії — гілка щоразу перезаписується одним комітом,
 # тож репозиторій не росте, а main і GitHub Pages не чіпаються).
 # Сторінка читає файл звідси: https://raw.githubusercontent.com/<власник>/<репозиторій>/news-data/news.json
@@ -11,9 +11,11 @@ name: Новини
 
 on:
   schedule:
-    # UTC. Взимку це 06:00, 12:00, 18:00, 00:00 за Києвом, влітку — на годину пізніше.
+    # Час тут в UTC, а Київ узимку UTC+2, улітку UTC+3. Тому два розклади, і крок «Чи наш час»
+    # пропускає той, що зараз не відповідає 09:00 і 19:00 за Києвом.
     # GitHub може запускати із запізненням на 5–30 хв.
-    - cron: "0 4,10,16,22 * * *"
+    - cron: "0 7,17 * * *"   # зима (UTC+2): 09:00 і 19:00 за Києвом
+    - cron: "0 6,16 * * *"   # літо (UTC+3): 09:00 і 19:00 за Києвом
   workflow_dispatch: {}   # кнопка «Run workflow» у вкладці Actions — запустити вручну
 
 permissions:
@@ -28,18 +30,33 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - name: Чи наш час
+        id: when
+        run: |
+          off=$(TZ=Europe/Kyiv date +%z)
+          sched="${{ github.event.schedule }}"
+          skip=0
+          if [ "$sched" = "0 7,17 * * *" ] && [ "$off" != "+0200" ]; then skip=1; fi
+          if [ "$sched" = "0 6,16 * * *" ] && [ "$off" != "+0300" ]; then skip=1; fi
+          echo "Київ $off, розклад '$sched', пропустити: $skip"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+        if: steps.when.outputs.skip != '1'
+
+      - uses: actions/setup-python@v6
+        if: steps.when.outputs.skip != '1'
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: news/requirements.txt
 
       - name: Залежності
+        if: steps.when.outputs.skip != '1'
         run: pip install -r news/requirements.txt
 
       - name: Попередня стрічка (щоб не обробляти вже бачене)
+        if: steps.when.outputs.skip != '1'
         run: |
           mkdir -p out
           if git fetch --depth=1 origin news-data 2>/dev/null; then
@@ -49,11 +66,13 @@ jobs:
           fi
 
       - name: Збір
+        if: steps.when.outputs.skip != '1'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: python news/collect.py --out out/news.json
 
       - name: Публікація в гілку news-data
+        if: steps.when.outputs.skip != '1'
         run: |
           cd out
           git init -q -b news-data
