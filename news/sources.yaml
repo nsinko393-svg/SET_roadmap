@@ -1,164 +1,258 @@
-# Налаштування стрічки «Новини».
-# Збирач: news/collect.py. Розклад: .github/workflows/news.yml (кожні 6 год).
-# Результат: news.json поруч з index.html — сторінка «Новини» читає саме його.
+# Налаштування стрічки «Новини» (версія 2).
+# Збирач: news/collect.py. Розклад: .github/workflows/news.yml (09:00 і 19:00 за Києвом).
+# Результат: news.json у гілці news-data — його читає сторінка «Новини».
 
-every_hours: 6          # як часто запускається збирач (має збігатися з розкладом у news.yml)
-keep_days: 5            # скільки днів тримати новини у стрічці
-max_items: 700          # не більше стількох новин у news.json (найновіші)
+schedule_kyiv: ["09:00", "19:00"]   # лише для підпису на сторінці; сам розклад — у news.yml
+keep_days: {pub: 7, news: 3}        # скільки днів тримати публікації й новини
+max_items: 800
+page_limits: {publications: 12, feed: 20}   # скільки показувати в «Останніх публікаціях» і в «Стрічці»
 
-# Модель потрібна лише для оцінки «наскільки вам цікаво» і стислого викладу.
-# Без секрету ANTHROPIC_API_KEY збирач працює й так: новини йдуть за часом, теми — за ключовими словами.
+# Telegram-пост вважається публікацією, якщо в ньому від 1400 символів, або від 4 абзаців і від 900 символів,
+# або кілька повідомлень поспіль (склеюються, якщо між ними до 3 хв), що разом від 900 символів. Решта — новини.
+telegram_publication: {min_chars: 1400, min_paragraphs: 4, min_chars_with_paragraphs: 900}
+
+# Модель лише оцінює (0–100), наскільки вам варто це прочитати. Без секрету ANTHROPIC_API_KEY збирач
+# працює без неї: відсів за темами нижче, порядок — за збігами тем і пріоритетом джерела.
 llm:
   model: claude-haiku-5-5
-  summary_threshold: 60   # «Коротко» пишемо лише для новин з оцінкою від 60
-  max_items_per_run: 400  # запобіжник: більше за прогін моделі не відправляємо
-  monthly_budget_usd: 5   # якщо за місяць витрачено більше — модель до кінця місяця не викликається
+  min_score: 40            # у джерелах із filter: topics матеріали з нижчою оцінкою відсіюються
+  max_items_per_run: 300   # запобіжник: більше за прогін моделі не відправляємо
+  monthly_budget_usd: 5    # якщо за місяць витрачено більше — модель до кінця місяця не викликається
 
 # Що вам цікаво. Іде в промпт моделі дослівно; міняйте рідко (кожна зміна скидає кеш промпту).
 interests:
-  - "Макроекономіка України і світу: інфляція, облікова ставка, курс, бюджет, борг, ВВП, міжнародна допомога"
-  - "Мікроекономіка і бізнес: ринки, ціни, компанії, конкуренція, ринок праці, зарплати"
-  - "Держава й державна політика: реформи, податки, регулювання, державні фінанси, ефективність держави"
-  - "Аналітика й дослідження: глибокі розбори, дані, звіти аналітичних центрів"
-  - "Технології: AI, IT-ринок, цифровізація держави й бізнесу"
-  - "Освіта й навчання: університети, школа, навички, курси, наука"
+  - "Макроекономіка: ВВП, інфляція, бюджет, борг, торгівля, прогнози, Мінекономіки й Мінфін"
+  - "Мікроекономіка й бізнес: ринки, ціни, компанії, інвестиції, ринок праці, податки для бізнесу"
+  - "Законодавство: нові закони й законопроєкти, регулювання, судова практика для бізнесу й держави"
+  - "Державна політика й держава: уряд, реформи, державні фінанси, ефективність держави, антикорупція"
+  - "Монетарна політика й НБУ: облікова ставка, курс, банки, фінансовий ринок"
+  - "Політика й міжнародні зобов'язання України: ЄС, НАТО, США, МВФ, міжнародна допомога, санкції"
+  - "Технології й ШІ: штучний інтелект, IT-ринок, цифровізація держави й бізнесу"
+  - "Освіта й навчання: університети, школа, навички, наука"
+  - "Цікаво-пізнавальне: дослідження, дані, розбори, наука, історія"
 
-# Теми для фільтрів на сторінці. Модель вибирає одну з них;
-# без моделі тема визначається за ключовими словами (частинами слів, без урахування регістру).
+# Теми. Матеріал із джерела з filter: topics потрапляє у стрічку, лише якщо зачіпає хоча б одну тему.
+#   words — початок слова без урахування регістру («інфляц» знайде «інфляція», «інфляції»…);
+#   abbr  — ціле слово з урахуванням регістру (НБУ, ЄС, ШІ — щоб «ші» не знаходило «шість»).
 topics:
-  Макроекономіка: [інфляц, облікова ставк, нбу, нацбанк, ввп, бюджет, держборг, борг, курс гривн, валют, мвф, imf, макроеконом, дефіцит, експорт, імпорт, резерв, міжнародна допомог, рецес]
-  Мікро і бізнес: [бізнес, компані, ринок, ціни, подорож, продаж, інвест, стартап, зарплат, ринок праці, вакансі, банк, фоп, підприєм, конкуренц]
-  Держава: [уряд, кабмін, верховна рада, законопроєкт, закон, реформ, податк, мінфін, міністерств, держав, регулюван, митниц, прозорро, ціна держави, корупц]
-  Аналітика: [дослідженн, аналітик, звіт, опитуванн, індекс, рейтинг, прогноз, огляд, розбір, дані]
-  Технології: [ai, штучн, інтелект, it-, айті, технолог, цифров, дія, стартап, software, програміст, розробник, кібер]
-  Освіта: [освіт, навчан, університет, школ, студент, вступ, нмт, викладач, курс, наук, грант]
-  Світ: [єс, євросоюз, сша, китай, nato, нато, g7, європ, світов, міжнарод]
+  Макроекономіка:
+    words: [макроеконом, економік, економічн, ввп, інфляц, дефляц, рецесі, бюджет, держбюджет, дефіцит бюджет,
+            держборг, державний борг, боргов, облігац, мінеконом, міністерство економіки, мінфін, міністерство фінансів,
+            мінекономіки, експорт, імпорт, торговельн, зовнішньоторгов, платіжн баланс, промислов, виробництв,
+            ринок праці, безробітт, зарплат, заробітн, пенсі, доходи населення, споживч, ціни на, подорожча, здешевш,
+            енергоринок, тариф, енергетик, відбудов, прогноз ввп, економіст]
+    abbr: [ВВП, ОВДП, ПДВ, ЄСВ, ПДФО]
+  Монетарна політика і НБУ:
+    words: [нацбанк, національний банк, національного банку, облікова ставк, облікову ставк, облікової ставк,
+            монетарн, курс гривн, курс долар, курс євро, гривн, валют, міжбанк, міжнародні резерв, золотовалютн,
+            банк, кредит, депозит, іпотек, фінмоніторинг, фінансовий ринок, фондовий ринок, криптовалют, стейблкоїн,
+            пишн, ніколайчук, емісі, ліквідн]
+    abbr: [НБУ, ФРС, ЄЦБ, НКЦПФР]
+  Бізнес:
+    words: [бізнес, підприєм, компані, корпорац, ринок, ринку, ринки, інвест, стартап, виручк, прибут, збитк,
+            біржі, біржов, акціонер, капітал, галуз, агро, аграр, логісти, ритейл, маркетплейс, франшиз, банкрут,
+            злиття, поглинан, конкурен, монопол, антимонопол, приватизац, держпідприєм, держкомпан, власник,
+            роботодав, підприємц, експортер, імпортер, ціноутворен, оренд, нерухомост, податк, оподаткуван]
+    abbr: [ФОП, IPO, АМКУ, ДПС, ЗЕД, ФДМ]
+  Законодавство:
+    words: [закон, законопроєкт, законопроект, законодав, кодекс, постанов, указ, верховна рада, верховній раді,
+            верховної ради, рада ухвалила, ухвалила, ухвалив, нардеп, народн депутат, комітет ради, суд, судов,
+            верховний суд, конституційн, регулюван, регулятор, ліцензу, ліценз, нормативн, правов, юрист, юридичн,
+            адвокат, нотар, прокурор, прокуратур, комплаєнс, дерегуляц, імплементац]
+    abbr: [ВРУ, КСУ, ВАКС, ККС, КГС, КАС]
+  Держава:
+    words: [уряд, кабмін, кабінет міністрів, міністерств, міністр, прем'єр, свириденк, реформ, держав, децентраліз,
+            громад, місцеве самоврядуван, держслужб, держуправлін, цифровіз, мінцифр, прозорро, prozorro, закупівл,
+            корупц, антикорупц, соціальн, соцвиплат, субсиді, охорон здоров, медреформ, ветеран, переселен,
+            держпрограм, державна програма, енергосистем, мобілізац, бронюван]
+    abbr: [НАБУ, НАЗК, САП, БЕБ, ДБР, ВПО, Дія, ОДА, ОВА, КМДА]
+  Політика:
+    words: [політик, політичн, президент, зеленськ, вибор, парті, опозиц, коаліц, офіс президента, переговор,
+            мирн, перемир, санкці, дипломат, посол, посольств, мзс, сибіг, візит, саміт, рнбо, геополіт]
+    abbr: [ОП, МЗС, РНБО, ООН]
+  Україна і світ:
+    words: [євросоюз, європейський союз, європейського союзу, єврокоміс, європарламент, європейська рада,
+            євроінтеграц, вступ до єс, переговорн кластер, кластер, альянс, сша, америк, трамп, вашингтон,
+            конгрес, сенат, міжнародн, зобов'язан, меморандум, ukraine facility, репараці, заморожен актив,
+            російськ актив, міжнародна допомог, фінансова допомог, донор, світовий банк, міжнародний валютний фонд,
+            китай, британі, німеччин, франці, польщ]
+    abbr: [ЄС, НАТО, США, МВФ, ЄБРР, ЄІБ, G7, G20, СОТ]
+  Технології і ШІ:
+    words: [технолог, штучний інтелект, штучного інтелекту, нейромереж, chatgpt, openai, anthropic, claude, gemini,
+            айті, it-, цифров, кібер, софт, software, розробник, програміст, хмарн, дата-центр, чіп, напівпровідник,
+            робот, автоматизац, блокчейн, інновац, deeptech, оборонтех, defence tech, defense tech]
+    abbr: [ШІ, AI, IT, LLM, ML]
+  Освіта:
+    words: [освіт, навчан, університет, універ, школ, студент, учн, учител, вчител, викладач, педагог, вступ,
+            вступн, нмт, зно, ліцей, коледж, магістр, бакалавр, аспірант, науков, вчен, учен, дослідник,
+            онлайн-курс, навичк, підручник, дистанційн]
+    abbr: [МОН, НМТ, ЗНО, PISA, ЗВО, НУШ]
+  Цікаво-пізнавальне:
+    words: [досліджен, дослідили, вчені, учені, астроном, космос, історі, пояснюємо, як працює, чому, розбір,
+            лонгрід, статистик, рейтинг, індекс, графік, дані показ, психолог, відкрит, експеримент]
+    abbr: [NASA]
 
-# Відсіювати до моделі (частини слів у заголовку, без урахування регістру).
-exclude_keywords: [гороскоп, футбол, матч, ліга чемпіонів, прогноз погоди, синоптик, шоу-бізнес, зірка шоу]
+# Відсіювати за заголовком (лише в джерелах із filter: topics). Початки слів без урахування регістру.
+exclude_words: [футбол, матч, турнір, чемпіонат, олімпі, спортсмен, гороскоп, погода, синоптик, дтп, шоу-бізнес,
+                концерт, серіал, кінопрем'єр, зірка, загинул, загиблих, поранен, постраждал, обстріл, вбивств,
+                згвалтуван, пожеж, розіграш, конкурс для підписників]
 
 # Джерела.
-#   type: rss       — RSS-стрічка сайту
-#   type: wp_json   — сайт на WordPress без RSS (берем через його API)
-#   type: html      — сайт без стрічки: беремо посилання зі сторінки списку
-#   type: telegram  — публічний канал, веб-версія t.me/s/<handle>
-# weight — множник оцінки (1.0 звичайно, >1 — важливіше джерело).
-# exclude_pattern — регулярний вираз: заголовки, що під нього підпадають, відкидаються.
-# list_url + link_pattern — додаткова сторінка-список, якщо RSS коротший за інтервал прогону.
+#   feeds — стрічки джерела: type rss | wp_json (WordPress без RSS) | html (сторінка-список) | telegram;
+#           kind — pub (публікація: колонка, стаття, інтерв'ю, аналітика), news (новина) або auto (за довжиною тексту).
+#   kind_rules — тип за адресою матеріалу (важливіше за kind стрічки).
+#   filter — topics (у стрічку лише те, що зачіпає теми; так за замовчуванням) або none (усе: пріоритетні канали й аналітичні центри).
+#   priority — пріоритетне джерело: вище в «Останніх публікаціях».
+#   weight — множник оцінки (1.0 звичайно).
+#   fallback_telegram — канал, з якого брати новини, якщо сайт нічого не віддав.
+#   exclude_pattern — регулярний вираз: заголовки, що під нього підпадають, відкидаються.
 sources:
+  # ---------------- сайти
   - id: up
     name: Українська правда
     short: УП
-    type: rss
-    url: https://www.pravda.com.ua/rss/view_mainnews/
     home: https://www.pravda.com.ua/
     color: "#1645EE"
+    kind_rules: [{pattern: '/(columns|articles|interview)/', kind: pub}]
+    feeds:
+      - {type: rss, url: "https://www.pravda.com.ua/rss/view_mainnews/", kind: news}
+      - {type: html, url: "https://www.pravda.com.ua/columns/", kind: pub, link_pattern: '^https://www\.pravda\.com\.ua/columns/20\d\d/'}
+      - {type: html, url: "https://www.pravda.com.ua/articles/", kind: pub, link_pattern: '^https://www\.pravda\.com\.ua/articles/20\d\d/'}
+
   - id: ep
     name: Економічна правда
     short: ЕП
-    type: rss
-    url: https://www.epravda.com.ua/rss/view_news/
-    # RSS тримає лише ~4 год новин, а прогін раз на 6 год — тому ще й сторінка-список
-    list_url: https://www.epravda.com.ua/news/
-    link_pattern: '^https://(www\.)?epravda\.com\.ua/[a-z-]+/[a-z0-9-]+-\d{6}/?$'
-    max_links: 40
-    home: https://www.epravda.com.ua/
+    home: https://epravda.com.ua/
     color: "#3F6B5C"
     weight: 1.1
+    fallback_telegram: epravda   # якщо сайт не відповідає серверу GitHub — новини з каналу ЕП
+    feeds:
+      - {type: rss, url: "https://epravda.com.ua/rss/column/", kind: pub}
+      - {type: rss, url: "https://epravda.com.ua/rss/publication/", kind: pub}
+      - {type: rss, url: "https://epravda.com.ua/rss/news/", kind: news}
+      - {type: html, url: "https://epravda.com.ua/news/", kind: news, max_links: 40,
+         link_pattern: '^https://(www\.)?epravda\.com\.ua/[a-z-]+/[a-z0-9-]+-\d{6}/?$'}
+
   - id: europ
     name: Європейська правда
     short: ЄП
-    type: rss
-    url: https://www.eurointegration.com.ua/rss/view_mainnews/   # лише головні: усі новини ЄП — ~10 за 2 год
     home: https://www.eurointegration.com.ua/
     color: "#2B4C9B"
+    kind_rules: [{pattern: '/(articles|experts|interview|columns)/', kind: pub}]
+    feeds:
+      - {type: rss, url: "https://www.eurointegration.com.ua/rss/view_mainnews/", kind: news}
+      - {type: html, url: "https://www.eurointegration.com.ua/articles/", kind: pub, link_pattern: '^https://www\.eurointegration\.com\.ua/articles/20\d\d/'}
+      - {type: html, url: "https://www.eurointegration.com.ua/experts/", kind: pub, max_links: 10, link_pattern: '^https://www\.eurointegration\.com\.ua/experts/20\d\d/'}
+      - {type: html, url: "https://www.eurointegration.com.ua/interview/", kind: pub, max_links: 6, link_pattern: '^https://www\.eurointegration\.com\.ua/interview/20\d\d/'}
+
+  - id: zn
+    name: ZN.ua
+    short: ZN
+    home: https://zn.ua/
+    color: "#8C2F39"
+    kind_by_length: 6000     # ZN не розділяє статті й новини в адресі — довгий текст = публікація
+    feeds:
+      - {type: rss, url: "https://zn.ua/ukr/rss/full.rss", kind: auto}
+
+  - id: texty
+    name: Тексти
+    short: Тх
+    home: https://texty.org.ua/
+    color: "#D4452B"
+    weight: 1.1
+    feeds:   # RSS немає: «Статті» — розгорнуті матеріали й дані, «Фрагменти» — короткі новини
+      - {type: html, url: "https://texty.org.ua/articles/", kind: pub, max_links: 12, link_pattern: '^https://texty\.org\.ua/articles/\d+/'}
+      - {type: html, url: "https://texty.org.ua/fragments/", kind: news, max_links: 20, link_pattern: '^https://texty\.org\.ua/fragments/\d+/'}
+
   - id: ces
     name: Центр економічної стратегії
     short: ЦЕС
-    type: wp_json
-    url: https://ces.org.ua/wp-json/wp/v2/posts?per_page=15&_embed=wp:featuredmedia
     home: https://ces.org.ua/
     color: "#B0793C"
     weight: 1.2
+    filter: none
+    feeds:
+      - {type: wp_json, url: "https://ces.org.ua/wp-json/wp/v2/posts?per_page=15&_embed=wp:featuredmedia", kind: pub}
+
   - id: vox
     name: VoxUkraine
     short: Vox
-    type: rss
-    url: https://voxukraine.org/feed/
-    exclude_pattern: '^(ФЕЙК|САТИРА|МАНІПУЛЯЦІЯ|ПРАВДА|НЕПРАВДА|ПІВПРАВДА|ЗРАДА)\b'   # фактчек VoxCheck
     home: https://voxukraine.org/
     color: "#A0574B"
     weight: 1.2
+    filter: none
+    exclude_pattern: '^(ФЕЙК|САТИРА|МАНІПУЛЯЦІЯ|ПРАВДА|НЕПРАВДА|ПІВПРАВДА|ЗРАДА|ПЕРЕМОГА)\b'   # фактчек VoxCheck
+    feeds:
+      - {type: rss, url: "https://voxukraine.org/feed/", kind: pub}
+      - {type: rss, url: "https://voxukraine.org/category/analityka/feed/", kind: pub}
+
   - id: adastra
     name: Адастра
     short: Ад
-    type: html
-    url: https://adastra.org.ua/blog
     home: https://adastra.org.ua/
-    link_pattern: '^https://adastra\.org\.ua/(blog|papers|opinions)/[a-z0-9-]+/?$'
     color: "#6E7BA8"
     weight: 1.1
+    filter: none
+    feeds:
+      - {type: html, url: "https://adastra.org.ua/blog", kind: pub, link_pattern: '^https://adastra\.org\.ua/(blog|papers|opinions)/[a-z0-9-]+/?$'}
+
   - id: dou
     name: DOU
     short: DOU
-    type: rss
-    url: https://dou.ua/lenta/feed/
     home: https://dou.ua/
     color: "#7A8B4B"
-  - id: nbu
-    name: НБУ | Знати. Розуміти
-    short: НБУ
-    type: telegram
-    handle: nbu_ua
-    color: "#0F6E5A"
-    weight: 1.1
-  - id: hugs
-    name: Hugs.fund
-    short: Hg
-    type: telegram
-    handle: hugsfund
-    color: "#8B5C6E"
-  - id: highbar
-    name: High Bar Journal
-    short: HB
-    type: telegram
-    handle: high_bar_journal
-    color: "#4E8DA0"
-  - id: cost
-    name: Ціна держави
-    short: ЦД
-    type: telegram
-    handle: costukraine
-    color: "#C0392B"
-    weight: 1.1
-  - id: shoz
-    name: Що з економікою?
-    short: ШЕ
-    type: telegram
-    handle: thinktankces
-    color: "#5B7DB1"
-    weight: 1.1
-  - id: korol
-    name: KOROL
-    short: K
-    type: telegram
-    handle: myroslavkorol
-    color: "#7D5BA6"
-  - id: chum
-    name: Андрій Чумаченко
-    short: АЧ
-    type: telegram
-    handle: chumandriy
-    color: "#3D7A8C"
-  - id: pkh
-    name: Пхеньянська правда
-    short: ПП
-    type: telegram
-    handle: asian_ukraine
-    color: "#9C6B30"
-  - id: capital
-    name: Останній капіталіст
-    short: ОК
-    type: telegram
-    handle: OstanniyCapitalist
-    color: "#8A7A2E"
+    kind_rules: [{pattern: '/lenta/(articles|columns|interviews|digests)/', kind: pub}]
+    feeds:
+      - {type: rss, url: "https://dou.ua/lenta/feed/", kind: news}
+      - {type: rss, url: "https://dou.ua/lenta/articles/feed/", kind: pub}
+
+  - id: yur
+    name: Юридична газета
+    short: ЮГ
+    home: https://yur-gazeta.com/
+    color: "#5C4A7D"
+    feeds:
+      - {type: rss, url: "https://yur-gazeta.com/publications/rss/feed.xml", kind: pub}
+      - {type: rss, url: "https://yur-gazeta.com/dumka-eksperta/rss/feed.xml", kind: pub}
+      - {type: rss, url: "https://yur-gazeta.com/news/rss/feed.xml", kind: news}
+
+  - id: ligabiz
+    name: Ліга.Закон для бізнесу
+    short: ЛБ
+    home: https://biz.ligazakon.net/
+    color: "#C0602B"
+    feeds:
+      - {type: html, url: "https://biz.ligazakon.net/analitycs", kind: pub, max_links: 15, link_pattern: '^https://biz\.ligazakon\.net/analitycs/\d+_'}
+      - {type: html, url: "https://biz.ligazakon.net/news", kind: news, max_links: 20, link_pattern: '^https://biz\.ligazakon\.net/news/\d+_'}
+
+  - id: ligajur
+    name: Ліга.Закон для юристів
+    short: ЛЮ
+    home: https://jurliga.ligazakon.net/
+    color: "#9E4B2A"
+    feeds:
+      - {type: html, url: "https://jurliga.ligazakon.net/analitycs", kind: pub, max_links: 15, link_pattern: '^https://jurliga\.ligazakon\.net/analitycs/\d+_'}
+      - {type: html, url: "https://jurliga.ligazakon.net/news", kind: news, max_links: 20, link_pattern: '^https://jurliga\.ligazakon\.net/news/\d+_'}
+
+  - id: ligabuh
+    name: Ліга.Закон для бухгалтерів
+    short: ЛБх
+    home: https://buh.ligazakon.net/
+    color: "#B5793A"
+    feeds:
+      - {type: html, url: "https://buh.ligazakon.net/analitycs", kind: pub, max_links: 15, link_pattern: '^https://buh\.ligazakon\.net/analitycs/\d+_'}
+      - {type: html, url: "https://buh.ligazakon.net/news", kind: news, max_links: 20, link_pattern: '^https://buh\.ligazakon\.net/news/\d+_'}
+
+  # ---------------- Telegram: пріоритетні (усе, без відсіву)
+  - {id: cost,  name: Ціна держави,      short: ЦД, type: telegram, handle: costukraine,  color: "#C0392B", priority: true, filter: none, weight: 1.1}
+  - {id: hugs,  name: Hugs.fund,         short: Hg, type: telegram, handle: hugsfund,     color: "#8B5C6E", priority: true, filter: none}
+  - {id: shoz,  name: "Що з економікою?",  short: ШЕ, type: telegram, handle: thinktankces, color: "#5B7DB1", priority: true, filter: none, weight: 1.1}
+  - {id: chum,  name: Андрій Чумаченко,  short: АЧ, type: telegram, handle: chumandriy,   color: "#3D7A8C", priority: true, filter: none}
+  # - {id: sharp, name: Олег Шарп,       short: ОШ, type: telegram, handle: ???,          color: "#555E6B", priority: true, filter: none}
+
+  # ---------------- Telegram: решта (суворий відсів за темами)
+  - {id: nbu,     name: "НБУ | Знати. Розуміти", short: НБУ, type: telegram, handle: nbu_ua,             color: "#0F6E5A"}
+  - {id: highbar, name: High Bar Journal,      short: HB,  type: telegram, handle: high_bar_journal,   color: "#4E8DA0"}
+  - {id: korol,   name: KOROL,                 short: K,   type: telegram, handle: myroslavkorol,      color: "#7D5BA6"}
+  - {id: pkh,     name: Пхеньянська правда,    short: ПП,  type: telegram, handle: asian_ukraine,      color: "#9C6B30"}
+  - {id: capital, name: Останній капіталіст,   short: ОК,  type: telegram, handle: OstanniyCapitalist, color: "#8A7A2E"}

@@ -1,11 +1,11 @@
-"""Збирач стрічки «Новини».
+"""Збирач стрічки «Новини» (версія 2).
 
-Раз на N годин (GitHub Actions) забирає нові публікації з джерел у sources.yaml,
-відкидає дублікати й нецікаве, за наявності ANTHROPIC_API_KEY оцінює релевантність
-і пише стислий виклад моделлю Claude, і зберігає все в news.json поруч з index.html.
+Двічі на день (GitHub Actions, 09:00 і 19:00 за Києвом) забирає нові матеріали з джерел у sources.yaml,
+ділить їх на «публікації» (колонки, статті, інтерв'ю, аналітика, великі Telegram-пости) і «новини»,
+відсіює нецікаве за темами з sources.yaml і, якщо є ANTHROPIC_API_KEY, оцінює релевантність моделлю Claude.
+Результат — news.json, який читає сторінка «Новини».
 
-Запуск:  python news/collect.py --out news.json
-Без ключа API працює без моделі (порядок за часом, теми за ключовими словами).
+Запуск:  python news/collect.py --out news.json   (без ключа API працює без моделі)
 """
 from __future__ import annotations
 
@@ -26,23 +26,21 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 import feedparser
 import requests
 import yaml
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 try:
     import trafilatura
-except ImportError:  # текст статті — лише для викладу; без бібліотеки беремо лід
+except ImportError:  # без бібліотеки не визначимо довжину статті — тоді тип береться з налаштувань джерела
     trafilatura = None
 
 HERE = Path(__file__).resolve().parent
 UA = {"User-Agent": "Mozilla/5.0 (compatible; SET-news-collector/1.0; personal news reader)",
       "Accept-Language": "uk,en;q=0.8"}
 TIMEOUT = 25
-LEAD_MAX = 600          # символів ліду в news.json
-TEXT_FOR_LLM = 2500     # символів тексту статті, які бачить модель
+LEAD_MAX = 300          # символів ліду: на сторінці не показується, лише для пошуку й моделі
+SNIPPET_MAX = 600       # символів тексту Telegram-поста для пошуку й моделі
 TRIAGE_BATCH = 40
-SUMMARY_BATCH = 5
-# Ціни, $ за 1 млн токенів: вхід, вихід, читання з кешу, запис у кеш
-PRICES = {
+PRICES = {  # $ за 1 млн токенів: вхід, вихід, читання з кешу, запис у кеш
     "claude-haiku-5-5": (0.10, 0.50, 0.01, 0.125),
     "claude-sonnet-5-5": (2.00, 10.00, 0.10, 2.50),
 }
@@ -68,16 +66,20 @@ def parse_iso(s: str | None) -> dt.datetime | None:
     if not s:
         return None
     try:
-        t = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        t = dt.datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
         return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
     except ValueError:
         return None
 
 
+def fix_url(u: str) -> str:
+    return ("https:" + u) if u.startswith("//") else u
+
+
 def canon_url(u: str) -> str:
-    p = urlsplit(u.strip())
+    p = urlsplit(fix_url(u.strip()))
     q = "&".join(x for x in p.query.split("&") if x and not x.lower().startswith(("utm_", "fbclid", "gclid")))
-    return urlunsplit((p.scheme.lower() or "https", p.netloc.lower().removeprefix("www."), p.path.rstrip("/") or "/", q, ""))
+    return urlunsplit(("https", p.netloc.lower().removeprefix("www."), p.path.rstrip("/") or "/", q, ""))
 
 
 def item_id(url: str) -> str:
@@ -94,11 +96,11 @@ def clean_text(s: str | None, limit: int | None = None) -> str:
     return t
 
 
-ZW = re.compile("[​‌‍⁠﻿]")
+ZW = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
 LEADING_JUNK = re.compile(r"^[^\w«\"„(]+", re.UNICODE)   # емодзі, стрілки, маркери на початку
 
 
-def first_line_title(text: str, limit: int = 120) -> str:
+def first_line_title(text: str, limit: int = 140) -> str:
     """Заголовок для Telegram-поста: перший змістовний рядок (короткий — склеюємо з наступним)."""
     lines = [LEADING_JUNK.sub("", ZW.sub("", ln)).strip() for ln in text.splitlines()]
     lines = [ln for ln in lines if len(ln) > 2]
@@ -116,7 +118,7 @@ def norm_title(t: str) -> str:
 
 
 def get(url: str, **kw) -> requests.Response:
-    r = session.get(url, timeout=TIMEOUT, **kw)
+    r = session.get(fix_url(url), timeout=TIMEOUT, **kw)
     r.raise_for_status()
     if "charset" not in r.headers.get("content-type", "").lower():
         r.encoding = "utf-8"   # без charset requests вгадує latin-1 і псує кирилицю
@@ -150,22 +152,20 @@ def page_meta(html_text: str, url: str) -> dict:
             "image": urljoin(url, img) if img else None, "published": pub}
 
 
-def article_text(html_text: str) -> str:
+def text_length(html_text: str) -> int | None:
     if trafilatura is None:
-        return ""
+        return None
     try:
-        t = trafilatura.extract(html_text, include_comments=False, include_tables=False, favor_precision=True) or ""
-    except Exception:  # noqa: BLE001 — витяг тексту не критичний
-        return ""
-    return re.sub(r"\s+\n", "\n", t).strip()[:TEXT_FOR_LLM]
+        return len(trafilatura.extract(html_text, include_comments=False, include_tables=False) or "")
+    except Exception:  # noqa: BLE001
+        return None
 
 
-# ---------------------------------------------------------------- джерела
-def fetch_rss(src: dict) -> list[dict]:
-    r = get(src["url"])
-    feed = feedparser.parse(r.content)
+# ---------------------------------------------------------------- читання джерел
+def fetch_rss(feed: dict) -> list[dict]:
+    parsed = feedparser.parse(get(feed["url"]).content)
     out = []
-    for e in feed.entries:
+    for e in parsed.entries:
         link = e.get("link")
         if not link:
             continue
@@ -188,15 +188,14 @@ def fetch_rss(src: dict) -> list[dict]:
         if not img and "<img" in summary:
             m = re.search(r'<img[^>]+src="([^"]+)"', summary)
             img = m.group(1) if m else None
-        out.append({"url": link, "title": clean_text(e.get("title"), 200), "lead": clean_text(summary, LEAD_MAX),
-                    "image": img, "at": at})
+        out.append({"url": fix_url(link), "title": clean_text(e.get("title"), 200), "lead": clean_text(summary, LEAD_MAX),
+                    "image": fix_url(img) if img else None, "at": at})
     return out
 
 
-def fetch_wp_json(src: dict) -> list[dict]:
-    posts = get(src["url"]).json()
+def fetch_wp_json(feed: dict) -> list[dict]:
     out = []
-    for p in posts:
+    for p in get(feed["url"]).json():
         img = None
         try:
             img = p["_embedded"]["wp:featuredmedia"][0]["source_url"]
@@ -208,63 +207,157 @@ def fetch_wp_json(src: dict) -> list[dict]:
     return out
 
 
-def fetch_html(src: dict, url: str | None = None) -> list[dict]:
-    url = url or src["url"]
-    r = get(url)
-    pat = re.compile(src["link_pattern"])
+def fetch_html(feed: dict) -> list[dict]:
+    """Сторінка-список без RSS: беремо посилання на статті; самі статті відкриваємо пізніше (enrich)."""
+    r = get(feed["url"])
+    pat = re.compile(feed["link_pattern"])
     links = []
     for a in BeautifulSoup(r.text, "html.parser").find_all("a", href=True):
-        u = urljoin(url, a["href"]).split("#")[0]
-        if pat.match(u) and u not in links:
+        u = urljoin(r.url, a["href"]).split("#")[0].split("?")[0]   # без ?src=main тощо — інакше дублікати
+        if pat.search(u) and u not in links:
             links.append(u)
-    # Сторінку статті відкриваємо пізніше й лише для нових посилань (див. enrich)
-    return [{"url": u, "title": "", "lead": "", "image": None, "at": None}
-            for u in links[: src.get("max_links", 25)]]
+    return [{"url": u, "title": "", "lead": "", "image": None, "at": None} for u in links[: feed.get("max_links", 25)]]
 
 
-def fetch_telegram(src: dict) -> list[dict]:
-    h = src["handle"]
-    r = get(f"https://t.me/s/{h}")
-    soup = BeautifulSoup(r.text, "html.parser")
+# ---------------- Telegram: повні пости (текст з посиланнями, фото, відео, прев'ю посилання)
+INLINE = {"b": "b", "strong": "b", "i": "i", "em": "i", "u": "u", "s": "s", "del": "s",
+          "code": "code", "pre": "pre", "blockquote": "blockquote"}
+BG_URL = re.compile(r"background-image:\s*url\(['\"]?([^'\")]+)")
+
+
+def tg_html(el) -> str:
+    """Безпечний HTML тексту поста: лише посилання, переноси й просте форматування."""
     out = []
-    for m in soup.select(".tgme_widget_message[data-post]"):
-        post = m["data-post"]
-        tel = m.select_one(".tgme_widget_message_text.js-message_text")   # не цитата відповіді
-        if not tel:
-            continue  # пост лише з медіа без підпису — пропускаємо
+    for node in el.children:
+        if isinstance(node, NavigableString):
+            out.append(html.escape(ZW.sub("", str(node)), quote=False))
+        elif node.name == "br":
+            out.append("<br>")
+        elif node.name == "i" and "emoji" in (node.get("class") or []):
+            out.append(html.escape(node.get_text(), quote=False))
+        elif node.name == "a":
+            href, inner = node.get("href", ""), tg_html(node)
+            if href.startswith(("https://", "http://")):
+                out.append(f'<a href="{html.escape(href)}">{inner}</a>')
+            else:
+                out.append(inner)
+        elif node.name in INLINE:
+            t = INLINE[node.name]
+            out.append(f"<{t}>{tg_html(node)}</{t}>")
+        else:
+            out.append(tg_html(node))   # tg-emoji, tg-spoiler, span тощо — лише вміст
+    return "".join(out)
+
+
+def bg(el) -> str | None:
+    m = BG_URL.search(el.get("style", "")) if el else None
+    return fix_url(m.group(1)) if m else None
+
+
+def parse_tg_message(m) -> dict | None:
+    post = m["data-post"]
+    tel = m.select_one(".tgme_widget_message_text.js-message_text")   # не цитата відповіді
+    text, body = "", ""
+    if tel:
+        body = tg_html(tel).strip()
         for br in tel.find_all("br"):
             br.replace_with("\n")
-        text = ZW.sub("", html.unescape(tel.get_text())).strip()
-        text = re.sub(r"\n{3,}", "\n\n", text)
-        if len(text) < 40:
+        text = re.sub(r"\n{3,}", "\n\n", ZW.sub("", html.unescape(tel.get_text()))).strip()
+    photos = [u for u in (bg(p) for p in m.select(".tgme_widget_message_photo_wrap")) if u]
+    videos = []
+    for v in m.select(".tgme_widget_message_video_player"):
+        tag = v.select_one("video[src]")
+        videos.append({"src": fix_url(tag["src"]) if tag else None,
+                       "poster": bg(v.select_one(".tgme_widget_message_video_thumb"))})
+    preview = None
+    lp = m.select_one("a.tgme_widget_message_link_preview")
+    if lp:
+        def t(sel):
+            e = lp.select_one(sel)
+            return clean_text(e.get_text(" ")) if e else ""
+        preview = {"url": lp.get("href"), "site": t(".link_preview_site_name"), "title": t(".link_preview_title"),
+                   "desc": clean_text(t(".link_preview_description"), 300),
+                   "image": bg(lp.select_one(".link_preview_image, .link_preview_right_image"))}
+    if not text and not photos and not videos:
+        return None
+    tm = m.select_one(".tgme_widget_message_date time[datetime]") or m.select_one("time[datetime]")
+    return {"post": post, "url": f"https://t.me/{post}", "at": parse_iso(tm["datetime"]) if tm else None,
+            "text": text, "html": body, "photos": photos, "videos": videos, "preview": preview}
+
+
+def fetch_telegram(feed: dict, since: dt.datetime | None = None, pages: int = 3) -> list[dict]:
+    """Останні пости публічного каналу (t.me/s/канал). Гортаємо назад, поки не дійдемо до since."""
+    h, msgs, before = feed["handle"], [], None
+    for _ in range(pages):
+        r = get(f"https://t.me/s/{h}" + (f"?before={before}" if before else ""))
+        soup = BeautifulSoup(r.text, "html.parser")
+        page = [x for x in (parse_tg_message(m) for m in soup.select(".tgme_widget_message[data-post]")) if x]
+        if not page:
+            break
+        msgs = page + msgs
+        oldest = min((x["at"] for x in page if x["at"]), default=None)
+        before = min(int(x["post"].rsplit("/", 1)[1]) for x in page)
+        if not since or not oldest or oldest < since:
+            break
+    # кілька повідомлень поспіль (до 3 хв між ними) — один пост
+    msgs.sort(key=lambda x: int(x["post"].rsplit("/", 1)[1]))
+    groups = []
+    for x in msgs:
+        g = groups[-1] if groups else None
+        if g and x["at"] and g[-1]["at"] and (x["at"] - g[-1]["at"]).total_seconds() <= 180:
+            g.append(x)
+        else:
+            groups.append([x])
+    out = []
+    for g in groups:
+        text = "\n\n".join(x["text"] for x in g if x["text"]).strip()
+        if len(text) < 40 and not any(x["photos"] or x["videos"] for x in g):
             continue
-        tm = m.select_one("time[datetime]")
-        img = None
-        ph = m.select_one(".tgme_widget_message_photo_wrap, .link_preview_image, .tgme_widget_message_video_thumb")
-        if ph and ph.get("style"):
-            mm = re.search(r"background-image:url\('([^']+)'\)", ph["style"])
-            img = mm.group(1) if mm else None
-        out.append({"url": f"https://t.me/{post}", "title": first_line_title(text), "text": text[:3000],
-                    "lead": "", "image": img, "at": parse_iso(tm["datetime"]) if tm else None})
+        first = g[0]
+        tg = {"html": "<br><br>".join(x["html"] for x in g if x["html"]),
+              "photos": [p for x in g for p in x["photos"]], "videos": [v for x in g for v in x["videos"]],
+              "preview": next((x["preview"] for x in g if x["preview"]), None), "parts": len(g)}
+        img = (tg["photos"] or [None])[0] or next((v["poster"] for v in tg["videos"] if v["poster"]), None) \
+            or (tg["preview"] or {}).get("image")
+        out.append({"url": first["url"], "title": first_line_title(text) if text else "Пост без тексту",
+                    "text": text, "lead": "", "image": img, "at": first["at"], "tg": tg})
     return out
 
 
 FETCHERS = {"rss": fetch_rss, "wp_json": fetch_wp_json, "html": fetch_html, "telegram": fetch_telegram}
 
 
-def fetch_source(src: dict) -> list[dict]:
-    """Основна стрічка джерела + (за потреби) сторінка-список, якщо RSS коротший за 6 год."""
-    got = FETCHERS[src["type"]](src)
-    if src.get("list_url"):
+def feeds_of(src: dict) -> list[dict]:
+    if src.get("feeds"):
+        return src["feeds"]
+    return [{k: src[k] for k in ("type", "url", "handle", "link_pattern", "max_links", "kind") if k in src}]
+
+
+def fetch_source(src: dict, since: dt.datetime | None) -> tuple[list[dict], str | None]:
+    """Усі стрічки джерела. Якщо сайт не віддав нічого, а є fallback_telegram — беремо канал.
+    Повертає (матеріали, примітка для журналу)."""
+    got, errs = [], []
+    for feed in feeds_of(src):
         try:
-            got += fetch_html(src, src["list_url"])
-        except Exception as e:  # noqa: BLE001 — додатковий список не критичний
-            log(f"[{src['id']}] список {src['list_url']}: {e}")
-    return got
+            items = fetch_telegram(feed, since) if feed["type"] == "telegram" else FETCHERS[feed["type"]](feed)
+            for it in items:
+                it["_feed_kind"] = feed.get("kind")
+            got += items
+        except Exception as e:  # noqa: BLE001 — одна стрічка не має валити джерело
+            errs.append(f"{feed.get('url') or feed.get('handle')}: {type(e).__name__}: {str(e)[:120]}")
+    note = "; ".join(errs) or None
+    if not got and src.get("fallback_telegram"):
+        got = fetch_telegram({"handle": src["fallback_telegram"]}, since)
+        note = f"сайт недоступний ({note}), узято з Telegram @{src['fallback_telegram']}"
+    if note:
+        log(f"[{src['id']}] {note}")
+    if not got:
+        raise RuntimeError(note or "стрічка порожня або не розпізнана")
+    return got, note
 
 
-def enrich(item: dict) -> dict:
-    """Для нової новини з сайту: картинка, лід, час (якщо їх нема) і текст для викладу."""
+def enrich(item: dict, need_length: bool) -> dict:
+    """Нова стаття з сайту: картинка, лід, час, заголовок (якщо їх нема) і довжина тексту для типу."""
     try:
         r = get(item["url"])
     except Exception as e:  # noqa: BLE001
@@ -275,24 +368,66 @@ def enrich(item: dict) -> dict:
     item["lead"] = item["lead"] or meta["lead"]
     item["image"] = item["image"] or meta["image"]
     item["at"] = item["at"] or parse_iso(meta["published"])
-    item["_text"] = article_text(r.text)
+    if need_length:
+        item["_len"] = text_length(r.text)
     return item
 
 
-# ---------------------------------------------------------------- правила без моделі
-def topic_by_keywords(text: str, topics: dict) -> str:
-    t = text.lower()
-    best, score = "Інше", 0
-    for name, kws in topics.items():
-        s = sum(1 for k in kws if k.lower() in t)
-        if s > score:
-            best, score = name, s
-    return best
+# ---------------------------------------------------------------- теми й правила
+APOS = re.compile("[’ʼ`´]")
 
 
-def excluded(title: str, words: list[str]) -> bool:
-    t = title.lower()
-    return any(w.lower() in t for w in words)
+class Topics:
+    """words — початки слів без урахування регістру; abbr — цілі слова з урахуванням регістру (НБУ, ЄС, ШІ)."""
+
+    def __init__(self, cfg: dict):
+        self.rx = {}
+        for name, spec in cfg.items():
+            rxs = []
+            if spec.get("words"):
+                rxs.append(re.compile(r"(?<![\w'])(?:" + "|".join(
+                    re.escape(APOS.sub("'", w.lower())) for w in spec["words"]) + ")", re.I))
+            if spec.get("abbr"):
+                rxs.append(re.compile(r"(?<![\w])(?:" + "|".join(re.escape(a) for a in spec["abbr"]) + r")(?![\w])"))
+            self.rx[name] = rxs
+
+    def hits(self, text: str) -> dict[str, int]:
+        t = APOS.sub("'", text)
+        res = {}
+        for name, rxs in self.rx.items():
+            n = sum(len(r.findall(t)) for r in rxs)
+            if n:
+                res[name] = n
+        return res
+
+
+def make_excluder(words: list[str]):
+    if not words:
+        return lambda _t: False
+    rx = re.compile(r"(?<![\w'])(?:" + "|".join(re.escape(w.lower()) for w in words) + ")", re.I)
+    return lambda t: bool(rx.search(APOS.sub("'", t)))
+
+
+def tg_kind(text: str, parts: int, rule: dict) -> str:
+    paras = [p for p in re.split(r"\n\s*\n", text) if len(p.strip()) > 20]
+    if len(paras) <= 1:   # абзаци через один перенос
+        paras = [p for p in text.split("\n") if len(p.strip()) > 60]
+    n = len(text)
+    return "pub" if (n >= rule.get("min_chars", 1400)
+                     or len(paras) >= rule.get("min_paragraphs", 4) and n >= rule.get("min_chars_with_paragraphs", 900)
+                     or parts >= 2 and n >= rule.get("min_chars_with_paragraphs", 900)) else "news"
+
+
+def decide_kind(g: dict, src: dict, cfg: dict) -> str:
+    for rule in src.get("kind_rules", []):
+        if re.search(rule["pattern"], g["url"]):
+            return rule["kind"]
+    if g.get("tg"):
+        return tg_kind(g.get("text", ""), g["tg"]["parts"], cfg.get("telegram_publication", {}))
+    fk = g.get("_feed_kind") or src.get("kind") or "news"
+    if fk == "auto":
+        return "pub" if (g.get("_len") or 0) >= src.get("kind_by_length", 6000) else "news"
+    return fk
 
 
 # ---------------------------------------------------------------- модель
@@ -300,23 +435,24 @@ def build_system_prompt(cfg: dict) -> str:
     topics = ", ".join(cfg["topics"].keys())
     interests = "\n".join(f"- {x}" for x in cfg["interests"])
     # Промпт не має змінюватися між викликами (без дат і лічильників), інакше кеш не спрацює.
-    return f"""Ти — редактор персональної стрічки новин для одного читача з України.
-Читач працює в освіті (університет, курси) і стежить за економікою та державою. Йому важливі факти, цифри й аналітика, а не скандали, кримінал, світська хроніка чи емоційні заголовки.
+    return f"""Ти — редактор персональної стрічки для одного читача з України. Читач працює в освіті й стежить за економікою, державою, законодавством і технологіями. Йому потрібно точково, але змістовно: факти, цифри, рішення, аналітика й розбори. Не потрібні кримінал, ДТП, наслідки обстрілів без економічного чи державного виміру, спорт, шоу-бізнес, погода, реклама, розіграші.
 
 Інтереси читача:
 {interests}
 
 Доступні теми (обирай рівно одну, дослівно): {topics}, Інше.
 
-Як оцінювати релевантність (score, ціле від 0 до 100):
-- 85–100: прямо в інтересах читача і має наслідки або нові дані: рішення НБУ, бюджет, податкова реформа, великі дослідження аналітичних центрів, зміни в освіті, суттєві новини IT-ринку чи AI.
-- 60–84: стосується інтересів, але менш важливе або вужче: огляд галузі, думка експерта з аргументами, корисний пояснювальний текст.
-- 30–59: побічно стосується (загальна політика, міжнародні події без економічного виміру, локальні новини).
-- 0–29: не стосується інтересів (кримінал, ДТП, спорт, розваги, погода, некрологи, реклама, розіграші, привітання).
-Аналітичні центри й професійні Telegram-канали часто публікують розбори — оцінюй за змістом, а не за джерелом. Пост-анонс без змісту (наприклад, «дивіться ефір», «реєструйтесь») — не вище 40.
+Кожен рядок — матеріал: id | джерело | тип (публікація — колонка, стаття, інтерв'ю, аналітика; новина — коротке повідомлення) | заголовок | початок тексту.
 
-Поле why: чому це цікаво читачеві, 2–6 слів українською, без крапки (наприклад: «облікова ставка і кредити», «оцінювання в університетах»). Якщо score < 30 — порожній рядок.
-Поле imp: true лише для справді важливих подій дня, які варто побачити першими (не більше однієї з десяти новин).
+Оцінка score, ціле 0–100, — наскільки читачеві варто це прочитати:
+- 85–100: прямо в інтересах і має наслідки чи нові дані: рішення НБУ чи уряду, бюджет, податки, закони для бізнесу, міжнародні зобов'язання України (ЄС, МВФ, НАТО, США), велике дослідження, суттєве в освіті, ШІ чи IT.
+- 60–84: стосується інтересів, але вужче: огляд галузі, колонка експерта з аргументами, корисний пояснювальний текст, цікаво-пізнавальний розбір.
+- 30–59: побічно (загальна політика без рішень, локальне, світові події без зв'язку з Україною чи економікою).
+- 0–29: поза інтересами або порожнє (анонс ефіру, реклама, привітання, емоційний пост без фактів).
+Оцінюй за змістом, а не за джерелом. Розгорнуті публікації за інтересами оцінюй вище за короткі новини на ту саму тему.
+
+Поле why: чому це варто прочитати, 2–6 слів українською, без крапки. Якщо score < 30 — порожній рядок.
+Поле imp: true лише для справді важливих подій дня (не більше одного з десяти матеріалів).
 
 Відповідай лише JSON за схемою. Для кожного переданого id — рівно один запис, id копіюй без змін."""
 
@@ -330,19 +466,6 @@ TRIAGE_SCHEMA = {
         "required": ["id", "score", "topic", "why", "imp"], "additionalProperties": False}}},
     "required": ["items"], "additionalProperties": False,
 }
-SUMMARY_SCHEMA = {
-    "type": "object",
-    "properties": {"items": {"type": "array", "items": {
-        "type": "object",
-        "properties": {"id": {"type": "string"}, "tldr": {"type": "array", "items": {"type": "string"}},
-                       "summary": {"type": "string"}},
-        "required": ["id", "tldr", "summary"], "additionalProperties": False}}},
-    "required": ["items"], "additionalProperties": False,
-}
-SUMMARY_TASK = ("Для кожного матеріалу нижче напиши українською:\n"
-                "- tldr: 2–3 короткі пункти (до 12 слів кожен) з головними фактами й цифрами;\n"
-                "- summary: 1–2 речення суті без повторення заголовка.\n"
-                "Пиши лише те, що є в тексті. Нічого не додавай від себе.\n\n")
 
 
 class LLM:
@@ -387,10 +510,9 @@ class LLM:
         self.usage["output"] += u.output_tokens or 0
         self.usage["cache_read"] += getattr(u, "cache_read_input_tokens", 0) or 0
         self.usage["cache_write"] += getattr(u, "cache_creation_input_tokens", 0) or 0
-        if resp.stop_reason != "end_turn":
+        if resp.stop_reason not in ("end_turn", "max_tokens"):
             log("  модель: stop_reason", resp.stop_reason)
-            if resp.stop_reason != "max_tokens":
-                return []
+            return []
         text = next((b.text for b in resp.content if b.type == "text"), "")
         try:
             return json.loads(text)["items"]
@@ -403,12 +525,9 @@ class LLM:
         topics = set(cfg["topics"].keys()) | {"Інше"}
         for i in range(0, len(items), TRIAGE_BATCH):
             chunk = items[i:i + TRIAGE_BATCH]
-            lines = []
-            for it in chunk:
-                body = it.get("lead") or it.get("text") or ""
-                lines.append(f"{it['id']} | {src_names[it['s']]} | {it['title']} | {clean_text(body, 400)}")
-            res = self.call("Оціни ці публікації (id | джерело | заголовок | початок тексту):\n\n" + "\n".join(lines),
-                            TRIAGE_SCHEMA, max_tokens=60 * len(chunk) + 200)
+            lines = [f"{it['id']} | {src_names[it['s']]} | {'публікація' if it['kind'] == 'pub' else 'новина'} | "
+                     f"{it['title']} | {clean_text(it.get('lead') or it.get('text') or '', 400)}" for it in chunk]
+            res = self.call("Оціни ці матеріали:\n\n" + "\n".join(lines), TRIAGE_SCHEMA, max_tokens=60 * len(chunk) + 200)
             by_id = {r["id"]: r for r in res}
             for it in chunk:
                 r = by_id.get(it["id"])
@@ -418,23 +537,6 @@ class LLM:
                 it["topic"] = r["topic"] if r["topic"] in topics else it["topic"]
                 it["why"] = r["why"].strip()
                 it["imp"] = bool(r["imp"])
-
-    def summarize(self, items: list[dict], src_names: dict) -> None:
-        for i in range(0, len(items), SUMMARY_BATCH):
-            chunk = items[i:i + SUMMARY_BATCH]
-            parts = []
-            for it in chunk:
-                text = it.get("_text") or it.get("text") or it.get("lead") or ""
-                parts.append(f"### {it['id']}\nДжерело: {src_names[it['s']]}\nЗаголовок: {it['title']}\n"
-                             f"Текст: {clean_text(text, TEXT_FOR_LLM)}")
-            res = self.call(SUMMARY_TASK + "\n\n".join(parts), SUMMARY_SCHEMA, max_tokens=350 * len(chunk) + 200)
-            by_id = {r["id"]: r for r in res}
-            for it in chunk:
-                r = by_id.get(it["id"])
-                if r:
-                    it["tldr"] = [x.strip() for x in r["tldr"] if x.strip()][:3]
-                    if r["summary"].strip():
-                        it["body"] = [r["summary"].strip()]
 
 
 # ---------------------------------------------------------------- основне
@@ -448,7 +550,10 @@ def main() -> int:
 
     cfg = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     sources = cfg["sources"]
+    src_by_id = {s["id"]: s for s in sources}
     src_names = {s["id"]: s["name"] for s in sources}
+    topics = Topics(cfg["topics"])
+    is_excluded = make_excluder(cfg.get("exclude_words", []))
     out_path = Path(args.out)
     prev = {}
     if out_path.exists():
@@ -456,162 +561,178 @@ def main() -> int:
             prev = json.loads(out_path.read_text(encoding="utf-8"))
         except ValueError:
             log("попередній news.json пошкоджений — починаю з нуля")
+    if prev.get("version") != 2:
+        prev = {"stats": prev.get("stats", {})}   # старий формат — збираємо наново, бюджет місяця зберігаємо
     known = {it["id"]: it for it in prev.get("items", [])}
+    dropped = dict(prev.get("dropped", {}))   # відсіяні раніше — щоб не перевіряти (й не оцінювати моделлю) знову
     prev_status = prev.get("sources", {})
     now = now_utc()
-    keep_from = now - dt.timedelta(days=cfg.get("keep_days", 5))
+    keep = cfg.get("keep_days", {"pub": 7, "news": 3})
+    keep_from = {k: now - dt.timedelta(days=v) for k, v in keep.items()}
+    oldest_keep = min(keep_from.values())
+    since = parse_iso(prev.get("generated_at"))
+    since = (since - dt.timedelta(hours=1)) if since else now - dt.timedelta(days=1)
 
     # 1. забрати списки з джерел (паралельно)
     status, fresh = {}, []
     with cf.ThreadPoolExecutor(8) as ex:
-        futs = {ex.submit(fetch_source, s): s for s in sources}
+        futs = {ex.submit(fetch_source, s, since): s for s in sources}
         for f in cf.as_completed(futs):
             s = futs[f]
-            st = {"ok": True, "err": None, "fetched": 0, "new": 0,
+            st = {"ok": True, "err": None, "fetched": 0, "new": 0, "dropped": 0,
                   "last_ok": (prev_status.get(s["id"]) or {}).get("last_ok")}
             try:
-                got = f.result()
-                if not got:
-                    raise ValueError("стрічка порожня або не розпізнана")
+                got, st["err"] = f.result()
                 st["fetched"] = len(got)
                 st["last_ok"] = iso(now)
                 for g in got:
                     g["s"] = s["id"]
                     g["id"] = item_id(g["url"])
-                    if g["id"] not in known:
+                    if g["id"] not in known and g["id"] not in dropped:
                         fresh.append(g)
             except Exception as e:  # noqa: BLE001 — одне джерело не має валити весь прогін
                 st.update(ok=False, err=f"{type(e).__name__}: {str(e)[:150]}")
                 log(f"[{s['id']}] помилка: {st['err']}")
             status[s["id"]] = st
 
-    # 2. добрати сторінки для нових публікацій із сайтів (картинка, лід, текст для викладу)
+    # 2. для нових статей із сайтів добрати сторінку, якщо бракує картинки, дати чи заголовка, або тип — за довжиною
     seen_ids, uniq = set(), []
     for g in fresh:
         if g["id"] not in seen_ids:
             seen_ids.add(g["id"])
             uniq.append(g)
-    site_new = [g for g in uniq if not g["url"].startswith("https://t.me/")]
-    with cf.ThreadPoolExecutor(8) as ex:
-        list(ex.map(enrich, site_new))
 
-    # 3. правила: стара дата, порожнє, стоп-слова, дублікати між сайтами
+    def needs_page(g):
+        if g.get("tg"):
+            return False
+        auto = (g.get("_feed_kind") or src_by_id[g["s"]].get("kind")) == "auto"
+        return auto or not g.get("image") or not g.get("at") or not g.get("title")
+
+    todo = [g for g in uniq if needs_page(g) and (not g.get("at") or g["at"] >= oldest_keep)]
+    with cf.ThreadPoolExecutor(8) as ex:
+        list(ex.map(lambda g: enrich(g, (g.get("_feed_kind") or src_by_id[g["s"]].get("kind")) == "auto"), todo))
+
+    # 3. тип, теми, відсів, дублікати
     new_items = []
     recent_titles = [(norm_title(it["title"]), it) for it in known.values()
-                     if not it["url"].startswith("https://t.me/") and parse_iso(it.get("at_iso")) and
-                     parse_iso(it["at_iso"]) > now - dt.timedelta(hours=48)]
-    src_by_id = {s["id"]: s for s in sources}
+                     if parse_iso(it["at_iso"]) > now - dt.timedelta(hours=48)]
     for g in uniq:
-        is_tg = g["url"].startswith("https://t.me/")
-        if not g.get("at") and not is_tg and not g.get("_err"):
-            log(f"[{g['s']}] без дати публікації, ставлю час прогону: {g['url']}")
+        src = src_by_id[g["s"]]
+        is_tg = bool(g.get("tg"))
         at = g.get("at") or now
-        if at < keep_from or not g.get("title") or (not is_tg and len(g["title"]) < 15):
+        kind = decide_kind(g, src, cfg)
+        if at < keep_from.get(kind, oldest_keep) or not g.get("title") or (not is_tg and len(g["title"]) < 15):
             continue
-        if excluded(g["title"], cfg.get("exclude_keywords", [])):
-            continue
-        pat = src_by_id[g["s"]].get("exclude_pattern")
+        pat = src.get("exclude_pattern")
+        probe = f"{g['title']} {g.get('lead', '')} {g.get('text', '')[:SNIPPET_MAX]}"
+        hits = topics.hits(probe)
+        reason = None
         if pat and re.search(pat, g["title"]):
+            reason = "правило джерела"
+        elif src.get("filter", "topics") == "topics" and is_excluded(g["title"]):
+            reason = "стоп-слово"
+        elif src.get("filter", "topics") == "topics" and not hits:
+            reason = "не за темами"
+        if reason:
+            dropped[g["id"]] = iso(at)
+            status[g["s"]]["dropped"] += 1
             continue
-        it = {"id": g["id"], "s": g["s"], "url": g["url"], "title": g["title"], "lead": g.get("lead") or "",
-              "image": g.get("image"), "at_iso": iso(at), "score": None, "why": "", "imp": False, "also": []}
-        if g.get("text"):
-            it["text"] = g["text"]
-        it["topic"] = topic_by_keywords(f"{it['title']} {it['lead']} {it.get('text', '')[:400]}", cfg["topics"])
-        if g.get("_text"):
-            it["_text"] = g["_text"]
-        if not it["url"].startswith("https://t.me/"):
-            nt = norm_title(it["title"])
-            dup = next((o for t, o in recent_titles if o["s"] != it["s"] and
-                        difflib.SequenceMatcher(None, t, nt).ratio() >= 0.82), None)
-            if dup:
-                if not any(a["s"] == it["s"] for a in dup["also"]):
-                    dup["also"].append({"s": it["s"], "url": it["url"]})
-                continue
-            recent_titles.append((nt, it))
+        topic = max(hits, key=hits.get) if hits else "Інше"
+        # оцінка без моделі: скільки тем зачеплено + пріоритет джерела; модель згодом перепише score
+        rs = min(100, 40 + 8 * min(len(hits), 3) + 4 * min(sum(hits.values()), 5)
+                 + (15 if src.get("priority") else 0) + (10 if kind == "pub" else 0))
+        rs = int(min(100, rs * float(src.get("weight", 1.0))))
+        it = {"id": g["id"], "s": g["s"], "kind": kind, "url": g["url"], "title": g["title"],
+              "lead": g.get("lead") or "", "image": g.get("image"), "at_iso": iso(at), "topic": topic,
+              "rs": rs, "score": None, "why": "", "imp": False, "also": []}
+        if is_tg:
+            it["text"] = clean_text(g["text"], SNIPPET_MAX)
+            it["tg"] = g["tg"]
+        nt = norm_title(it["title"])
+        dup = next((o for t, o in recent_titles if o["s"] != it["s"] and
+                    difflib.SequenceMatcher(None, t, nt).ratio() >= 0.82), None)
+        if dup:   # те саме в іншому джерелі — лише посилання «також у»
+            if not any(a["s"] == it["s"] for a in dup["also"]):
+                dup["also"].append({"s": it["s"], "url": it["url"]})
+            continue
+        recent_titles.append((nt, it))
         new_items.append(it)
         status[it["s"]]["new"] += 1
 
-    # 4. модель (якщо є ключ і бюджет)
+    # 4. модель (якщо є ключ і бюджет): оцінка; у відфільтрованих джерелах слабке відсіюється
     month = now.strftime("%Y-%m")
     month_costs = dict(prev.get("stats", {}).get("cost_by_month", {}))
     llm_stats = None
-    use_llm = bool(os.environ.get("ANTHROPIC_API_KEY")) and not args.no_llm
-    if use_llm:
+    if os.environ.get("ANTHROPIC_API_KEY") and not args.no_llm:
         llm = LLM(cfg, month_spent=float(month_costs.get(month, 0)))
-        # нові + ті, що з'явилися за останню добу й ще не оцінені (наприклад, до появи ключа)
-        pending = new_items + [it for it in known.values() if it.get("score") is None and
-                               parse_iso(it.get("at_iso")) and parse_iso(it["at_iso"]) > now - dt.timedelta(hours=24)]
-        pending = sorted(pending, key=lambda x: x["at_iso"], reverse=True)[: cfg["llm"].get("max_items_per_run", 400)]
+        pending = sorted(new_items, key=lambda x: x["at_iso"], reverse=True)[: cfg["llm"].get("max_items_per_run", 300)]
         try:
             log(f"модель: оцінюю {len(pending)}")
             llm.triage(pending, cfg, src_names)
-            weights = {s["id"]: float(s.get("weight", 1.0)) for s in sources}
+            floor = cfg["llm"].get("min_score", 40)
             for it in pending:
-                if it.get("score") is not None:
-                    it["score"] = int(min(100, round(it["score"] * weights.get(it["s"], 1.0))))
-            thr = cfg["llm"].get("summary_threshold", 60)
-            to_sum = [it for it in pending if (it.get("score") or 0) >= thr and not it.get("tldr") and
-                      (it.get("_text") or len(it.get("text", "")) > 500 or len(it.get("lead", "")) > 200)]
-            log(f"модель: виклад для {len(to_sum)}")
-            llm.summarize(to_sum, src_names)
+                src = src_by_id[it["s"]]
+                if it["score"] is None:
+                    continue
+                it["score"] = int(min(100, round(it["score"] * float(src.get("weight", 1.0)))))
+                if src.get("filter", "topics") == "topics" and it["score"] < floor:
+                    it["_drop"] = True
         except RuntimeError as e:
             log("модель зупинена:", e)
+        for it in [x for x in new_items if x.get("_drop")]:
+            dropped[it["id"]] = it["at_iso"]
+            status[it["s"]]["dropped"] += 1
+            status[it["s"]]["new"] -= 1
+        new_items = [x for x in new_items if not x.get("_drop")]
         month_costs[month] = round(float(month_costs.get(month, 0)) + llm.cost(), 4)
         llm_stats = {**llm.usage, "cost_usd": round(llm.cost(), 4), "model": llm.model}
 
     # 5. зібрати стрічку
-    items = [it for it in known.values() if parse_iso(it.get("at_iso")) and parse_iso(it["at_iso"]) >= keep_from]
+    items = [it for it in known.values() if parse_iso(it["at_iso"]) >= keep_from.get(it["kind"], oldest_keep)]
     items += new_items
-    for it in items:
-        it.pop("_text", None)
     items.sort(key=lambda x: x["at_iso"], reverse=True)
-    items = items[: cfg.get("max_items", 700)]
+    items = items[: cfg.get("max_items", 800)]
+    dropped = {k: v for k, v in dropped.items() if parse_iso(v) and parse_iso(v) >= oldest_keep}
 
-    win = now - dt.timedelta(hours=cfg.get("every_hours", 6))
-    recent = [it for it in items if parse_iso(it["at_iso"]) >= win]
-    scored = [it for it in recent if it.get("score") is not None]
-    brief, used_src = [], set()
-    for it in sorted(scored, key=lambda x: x["score"], reverse=True):  # топ-3 з різних джерел
-        if it["s"] not in used_src and it["score"] >= 50:
-            brief.append(it["id"])
-            used_src.add(it["s"])
-        if len(brief) == 3:
-            break
-
+    TYPE = {"rss": "RSS", "wp_json": "Сайт", "html": "Сайт", "telegram": "Telegram"}
     src_out = {}
     for s in sources:
         st = status.get(s["id"], {})
+        ftype = feeds_of(s)[0]["type"]
+        handle = s.get("handle") or next((f.get("handle") for f in feeds_of(s) if f.get("handle")), None)
         src_out[s["id"]] = {
-            "name": s["name"], "short": s.get("short", s["name"][:3]), "type": {"rss": "RSS", "wp_json": "Сайт", "html": "Сайт",
-                                                                              "telegram": "Telegram"}[s["type"]],
-            "handle": ("@" + s["handle"]) if s.get("handle") else None,
-            "url": s.get("home") or (f"https://t.me/{s['handle']}" if s.get("handle") else s["url"]),
+            "name": s["name"], "short": s.get("short", s["name"][:3]), "type": TYPE[ftype],
+            "handle": ("@" + handle) if handle else None, "priority": bool(s.get("priority")),
+            "url": s.get("home") or (f"https://t.me/{handle}" if handle else feeds_of(s)[0].get("url")),
             "c": s.get("color", "#555555"), "ok": st.get("ok", False), "err": st.get("err"),
             "last_ok": st.get("last_ok"), "fetched": st.get("fetched", 0), "new": st.get("new", 0),
+            "dropped": st.get("dropped", 0),
         }
 
     out = {
-        "version": 1,
+        "version": 2,
         "generated_at": iso(now),
-        "every_hours": cfg.get("every_hours", 6),
-        "interests": [re.split(r"[:—]", x)[0].strip() for x in cfg["interests"]],
+        "schedule_kyiv": cfg.get("schedule_kyiv", ["09:00", "19:00"]),
+        "limits": cfg.get("page_limits", {"publications": 12, "feed": 20}),
         "topics": list(cfg["topics"].keys()),
         "sources": src_out,
-        "brief": brief,
         "stats": {
             "fetched": sum(st.get("fetched", 0) for st in status.values()),
             "new": len(new_items),
+            "dropped": sum(st.get("dropped", 0) for st in status.values()),
             "llm": llm_stats,
             "cost_by_month": month_costs,
             "duration_s": round(time.time() - t0, 1),
         },
         "items": items,
+        "dropped": dropped,
     }
     tmp = out_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(out_path)
-    log(f"готово: {len(new_items)} нових, у стрічці {len(items)}, {out['stats']['duration_s']} с"
+    kinds = {k: sum(1 for i in items if i["kind"] == k) for k in ("pub", "news")}
+    log(f"готово: {len(new_items)} нових, відсіяно {out['stats']['dropped']}, у стрічці {len(items)} "
+        f"(публікацій {kinds['pub']}, новин {kinds['news']}), {out['stats']['duration_s']} с"
         + (f", модель ${llm_stats['cost_usd']}" if llm_stats else ", без моделі"))
     return 0
 
