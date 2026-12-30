@@ -1379,11 +1379,13 @@ const firebaseConfig = {
    boards/personal — категорія «Особисте» + «Покращення» (лише власник)
    boards/mapa-dyscyplin — СТАРА єдина дошка: лишається недоторканою як резервна копія, з неї робиться міграція */
 let refs, fbAuth = null, firebaseReady = true;
-const stubRef = () => ({ onSnapshot:(cb)=>{ cb({exists:false}); return ()=>{}; }, set:()=>Promise.resolve(), get:()=>Promise.resolve({exists:false}) });
+const stubRef = () => ({ onSnapshot:(...a)=>{ a.find(x=>typeof x==="function")({exists:false}); return ()=>{}; }, set:()=>Promise.resolve(), get:()=>Promise.resolve({exists:false}) });
 /* ?demo у адресі — демо без Firebase, на прикладі, нічого не пише у спільну дошку */
 const DEMO_MODE = /[?&]demo\b/.test(location.search);
+/* ?backup — лише показати копії цілей із пам'яті браузера: без Firebase, дошка не завантажується й не пишеться */
+const BACKUP_MODE = /[?&]backup\b/.test(location.search);
 try{
-  if(DEMO_MODE) throw new Error("demo");
+  if(DEMO_MODE || BACKUP_MODE) throw new Error("demo");
   firebase.initializeApp(firebaseConfig);
   fbAuth = firebase.auth();
   const col = firebase.firestore().collection("boards");
@@ -1825,7 +1827,7 @@ const T=()=>window.__board;
 function loadLocal(){ try{ const v=JSON.parse(localStorage.getItem(GKEY)||"null"); if(v && v.nodes) return v; }catch(e){} return demo(); }
 function persist(){ if(DEMO){ try{ localStorage.setItem(GKEY, JSON.stringify(G)); }catch(e){} } }   /* у живому режимі зберігає дошка (save) */
 function normalize(g){ g.nodes=g.nodes||[]; g.visions=g.visions||[]; g.log=g.log||[]; g.year=st.year; g.qLimit=g.qLimit||3;   /* відкриваємо на поточному році; стрілки гортають лише на екрані */
-  let added=false; if(!Array.isArray(g.habits)){ g.habits=demoHabits(); added=true; }   /* звички-приклади з'являються один раз */
+  let added=false; if(!Array.isArray(g.habits)){ g.habits=DEMO?demoHabits():[]; added=DEMO; }   /* приклади — лише в демо */
   g.habits.forEach(h=>{ h.log=h.log||{}; if(!h.since) h.since=Object.keys(h.log).sort()[0]||today(); }); g.__added=added; return g; }
 function demoHabits(){
   const t=today(), mo=monday(t), mk=(days)=>{ const l={}; days.forEach(i=>{ const d=addD(mo,i); if(d<=t) l[d]=true; }); return l; };
@@ -1971,24 +1973,40 @@ function syncBoard(force){
   S.categories.forEach(c=>{ c.branches=c.branches.filter(b=>!b.goalId || live.has(b.goalId)); });
   syncHabits();
 }
-function commit(force){ persist(); if(T() && T().state){ syncBoard(force); T().save(); T().render(); } else draw(); }
+function commit(force){ persist(); if(T() && T().state){ if(!DEMO && !isViewer() && !T().state.goals) T().state.goals=G; syncBoard(force); T().save(); T().render(); } else draw(); }
 /* викликається дошкою щоразу, коли прийшли дані (перше завантаження, зміни з іншого пристрою чи від бота).
    Повертає true, якщо розкладка цілей змінила дошку — тоді дошка збереже її. */
 const canon=v=>Array.isArray(v)?"["+v.map(canon).join(",")+"]":(v&&typeof v==="object")?"{"+Object.keys(v).sort().map(k=>JSON.stringify(k)+":"+canon(v[k])).join(",")+"}":JSON.stringify(v);
 const goalSnap=S=>canon(S.categories.map(c=>c.branches.filter(b=>b.goalId||b.hb)));
+/* останні 20 версій цілей у цьому браузері: нова версія — коли змінюється склад цілей чи звичок */
+function remember(g){
+  try{
+    if(!(g.nodes||[]).length && !(g.habits||[]).length) return;
+    const list=JSON.parse(localStorage.getItem("setGoalsHistory")||"[]");
+    const sig=JSON.stringify([(g.nodes||[]).filter(n=>n.level==="goal").map(n=>n.id+n.title).sort(),(g.habits||[]).map(h=>h.id+h.title).sort()]);
+    const e={at:new Date().toISOString(), sig, goals:g};
+    if(list[0] && list[0].sig===sig) list[0]=e; else list.unshift(e);
+    localStorage.setItem("setGoalsHistory", JSON.stringify(list.slice(0,20)));
+  }catch(e){}
+}
 window.onBoardState=function(){
   const B=T(); if(!B || !B.state || isViewer()) return false;
-  const S=B.state; let seeded=false;
+  const S=B.state;
+  let restored=false;
+  if(!DEMO){   /* «Відновити» зі сторінки ?backup */
+    try{ const r=JSON.parse(localStorage.getItem("setGoalsRestore")||"null"); if(r && r.nodes){ S.goals=r; restored=true; } localStorage.removeItem("setGoalsRestore"); }catch(e){}
+  }
   if(!S.goals){
     if(DEMO) S.goals=loadLocal();
     else {
-      /* перший запуск «Цілей» на справжній дошці: копія особистої частини в цьому браузері — і приклади цілей */
-      try{ localStorage.setItem("setBackupBeforeGoals", JSON.stringify({at:new Date().toISOString(), categories:S.categories.filter(c=>String(c.name).trim().toLowerCase()===PERSONAL.toLowerCase()), ideas:S.ideas, queues:S.queues})); }catch(e){}
-      S.goals=demo(); seeded=true;
+      /* цілей на дошці немає: НІЧОГО не підставляємо й не записуємо. Гілки цілей, якщо лишилися, стають звичайними — щоб не стерлися */
+      S.categories.forEach(c=>c.branches.forEach(b=>{ if(b.goalId||b.hb){ delete b.goalId; delete b.hb; if(b.id==="habits") b.id="habits_"+uid(); } }));
+      G=normalize({nodes:[],visions:[],log:[],habits:[]}); delete G.__added; return false;
     }
   }
+  if(!DEMO) remember(S.goals);
   G=normalize(S.goals); const hAdded=G.__added; delete G.__added;
-  const before=goalSnap(S); syncBoard(); return seeded || hAdded || before!==goalSnap(S);
+  const before=goalSnap(S); syncBoard(); return restored || hAdded || before!==goalSnap(S);
 };
 
 /* ---------- воронка ---------- */
@@ -2688,12 +2706,15 @@ function save(){
 }
 let migratePending = false;
 const lastSaved = { work:null, personal:null };
+let keptGoals = null;   /* останні відомі цілі: запис без них заборонений */
 function splitState(){
   if(window.beforeSave) window.beforeSave();
   const cats = state.categories || [];
+  if(state.goals) keptGoals = state.goals;
+  const goals = state.goals || keptGoals;
   return {
     work:     { v:2, categories: cats.filter(c=>catScope(c)==="work") },
-    personal: Object.assign({ v:2, categories: cats.filter(c=>catScope(c)==="personal"), ideas: state.ideas||[], queues: state.queues||{} }, state.goals ? { goals: state.goals } : {})
+    personal: Object.assign({ v:2, categories: cats.filter(c=>catScope(c)==="personal"), ideas: state.ideas||[], queues: state.queues||{} }, goals ? { goals } : {})
   };
 }
 /* пишемо лише той документ, що справді змінився; колега НІКОЛИ не пише в особистий */
@@ -4220,10 +4241,12 @@ function ready(){
       categories: [].concat((workData && workData.categories) || [], (personalData && personalData.categories) || []),
       ideas: (personalData && personalData.ideas) || [],
       queues: (personalData && personalData.queues) || {},
-      goals: (personalData && personalData.goals) || null };
+      goals: (personalData && personalData.goals) || keptGoals || null };
+    const lost = !isViewer() && keptGoals && !(personalData && personalData.goals);   /* хтось записав дошку без цілей */
     migratePending = false;
     document.getElementById("migrateBar").hidden = true;
     finishRender();
+    if(lost){ lastSaved.personal = null; save(); toast("Цілі зникли з бази — повертаю з пам'яті цієї вкладки"); }
     return;
   }
   if(isViewer()){
@@ -4235,7 +4258,7 @@ function ready(){
   /* власник, нових документів ще немає: шукаємо стару єдину дошку для міграції */
   if(legacyTried) return;
   legacyTried = true;
-  refs.legacy.get().then(snap=>{
+  refs.legacy.get({source:"server"}).then(snap=>{
     const old = snap.exists ? snap.data() : null;
     if(old && Array.isArray(old.categories)){
       state = { v:2, categories: old.categories, ideas: old.ideas||[], queues: old.queues||{} };
@@ -4245,7 +4268,7 @@ function ready(){
       state = seed();
     }
     finishRender();
-  }).catch(()=>{ if(!state) state = seed(); finishRender(); });
+  }).catch(()=>{ legacyTried = false; toast("Не вдалося прочитати базу — нічого не записую. Оновіть сторінку, коли буде зв'язок."); });
 }
 function startBoard(){
   if(unsubs.length) return;
@@ -4260,8 +4283,18 @@ function startBoard(){
     toast("Немає з'єднання з дошкою: "+(err&&err.message||err));
   };
   if(isViewer()) gotPersonal = true;
-  unsubs.push(refs.work.onSnapshot(snap=>{ workData = snap.exists ? snap.data() : null; gotWork = true; ready(); }, fail));
-  if(!isViewer()) unsubs.push(refs.personal.onSnapshot(snap=>{ personalData = snap.exists ? snap.data() : null; gotPersonal = true; ready(); }, fail));
+  const listen = (ref, put)=>{ let confirmed=false, last;
+    return ref.onSnapshot({includeMetadataChanges:true}, snap=>{
+      if(!confirmed){   /* чекаємо на відповідь сервера, а не на порожній кеш */
+        if(snap.metadata && snap.metadata.fromCache){ toast("Чекаю зв'язку з базою — поки нічого не записую…"); return; }
+        confirmed=true;
+      }
+      const data = snap.exists ? snap.data() : null, j = JSON.stringify(data);
+      if(j===last) return;
+      last=j; put(data); ready();
+    }, fail); };
+  unsubs.push(listen(refs.work, d=>{ workData=d; gotWork=true; }));
+  if(!isViewer()) unsubs.push(listen(refs.personal, d=>{ personalData=d; gotPersonal=true; }));
 }
 function logout(){ fbAuth.signOut().then(()=>location.reload()); }
 document.getElementById("gateLogout").onclick = logout;
@@ -4278,7 +4311,42 @@ function applyRole(){
   document.body.classList.toggle("role-viewer", isViewer());
   document.body.classList.toggle("role-owner", !isViewer());
 }
-if(!firebaseReady || !fbAuth){
+function showBackups(){
+  const read=k=>{ try{ return JSON.parse(localStorage.getItem(k)||"null"); }catch(e){ return null; } };
+  const el=(tag,text,css)=>{ const n=document.createElement(tag); if(text) n.textContent=text; if(css) n.style.cssText=css; return n; };
+  const page=el("div","","position:fixed;inset:0;z-index:2147483000;overflow:auto;background:#fff;color:#000;padding:16px;font:15px/1.45 system-ui,sans-serif");
+  const box=el("div","","max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:12px");
+  const btn=(text,fn)=>{ const b=el("button",text,"padding:9px 14px;border:1px solid #000;border-radius:8px;background:#fff;color:#000;font:inherit;font-weight:700;margin:6px 8px 0 0"); b.onclick=fn; return b; };
+  const copy=(text,b)=>{
+    const done=()=>{ b.textContent="Скопійовано ✓"; };
+    const manual=()=>{ const t=el("textarea","","width:100%;height:160px;margin-top:8px"); t.value=text; b.parentNode.appendChild(t); t.select(); try{ if(document.execCommand("copy")) done(); }catch(e){} };
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, manual); else manual();
+  };
+  box.appendChild(el("h1","Копії цілей у цьому браузері","font-size:22px;margin:0"));
+  box.appendChild(el("p","Ця сторінка лише читає пам'ять браузера. База не завантажується й не змінюється.","margin:0"));
+  const entries=[];
+  const old=read("setBackupBeforeGoals");
+  if(old) entries.push({title:"Стара копія (перед засівом прикладів)", at:old.at, data:old,
+    names:(old.categories||[]).flatMap(c=>(c.branches||[]).map(b=>b.name)), goals:null});
+  (read("setGoalsHistory")||[]).forEach(h=>entries.push({title:"Копія цілей", at:h.at, data:h.goals, goals:h.goals,
+    names:(h.goals.nodes||[]).filter(n=>n.level==="goal").map(n=>n.title).concat((h.goals.habits||[]).map(x=>"звичка: "+x.title))}));
+  if(!entries.length) box.appendChild(el("p","Копій тут немає.","font-weight:700"));
+  entries.forEach(e=>{
+    const card=el("div","","border:1px solid #000;border-radius:8px;padding:12px");
+    card.appendChild(el("b",e.title+" · "+new Date(e.at).toLocaleString("uk")));
+    card.appendChild(el("div",e.names.length ? e.names.join(" · ") : "порожня: ні цілей, ні гілок","margin-top:4px"));
+    const b=btn("Скопіювати",()=>copy(JSON.stringify(e.data),b)); card.appendChild(b);
+    if(e.goals) card.appendChild(btn("Відновити",()=>{
+      if(!confirm("Замінити цілі на дошці цією копією?")) return;
+      localStorage.setItem("setGoalsRestore", JSON.stringify(e.goals)); location.href=location.pathname; }));
+    box.appendChild(card);
+  });
+  const a=el("a","← На сайт","font-weight:700"); a.href=location.pathname; box.appendChild(a);
+  page.appendChild(box); document.body.appendChild(page);
+}
+if(BACKUP_MODE){
+  gateEl.hidden = true; showBackups();
+} else if(!firebaseReady || !fbAuth){
   applyRole(); gateEl.hidden = true; startBoard();
 } else {
   fbAuth.onAuthStateChanged(user=>{
