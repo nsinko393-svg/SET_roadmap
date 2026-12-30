@@ -1994,7 +1994,7 @@ window.onBoardState=function(){
   const S=B.state;
   let restored=false;
   if(!DEMO){   /* «Відновити» зі сторінки ?backup */
-    try{ const r=JSON.parse(localStorage.getItem("setGoalsRestore")||"null"); if(r && r.nodes){ S.goals=r; restored=true; } localStorage.removeItem("setGoalsRestore"); }catch(e){}
+    try{ const r=JSON.parse(localStorage.getItem("setGoalsRestore")||"null"); if(r && r.nodes){ if(S.goals) remember(S.goals); S.goals=r; restored=true; } localStorage.removeItem("setGoalsRestore"); }catch(e){}
   }
   if(!S.goals){
     if(DEMO) S.goals=loadLocal();
@@ -4323,7 +4323,18 @@ function showBackups(){
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, manual); else manual();
   };
   box.appendChild(el("h1","Копії цілей у цьому браузері","font-size:22px;margin:0"));
-  box.appendChild(el("p","Ця сторінка лише читає пам'ять браузера. База не завантажується й не змінюється.","margin:0"));
+  box.appendChild(el("p","Тут база не завантажується. Дошка зміниться лише після «Відновити» або імпорту з файлу.","margin:0"));
+  const restore=g=>{ localStorage.setItem("setGoalsRestore", JSON.stringify(g)); location.href=location.pathname; };
+  const imp=el("div","","border:1px solid #000;border-radius:8px;padding:12px");
+  imp.appendChild(el("b","Імпорт цілей із файлу"));
+  const inp=el("input","","display:block;margin-top:8px;font:inherit"); inp.type="file"; inp.accept=".json,application/json";
+  inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; f.text().then(t=>{
+    let g=null; try{ g=JSON.parse(t.replace(/^\uFEFF/,"")); }catch(e){}
+    inp.value="";
+    if(!g || !Array.isArray(g.nodes)){ alert("У цьому файлі немає цілей"); return; }
+    if(confirm("Замінити цілі на дошці вмістом файлу? Цілей: "+g.nodes.filter(n=>n.level==="goal").length+", звичок: "+(g.habits||[]).length)) restore(g);
+  }); };
+  imp.appendChild(inp); box.appendChild(imp);
   const entries=[];
   const old=read("setBackupBeforeGoals");
   if(old) entries.push({title:"Стара копія (перед засівом прикладів)", at:old.at, data:old,
@@ -4337,8 +4348,7 @@ function showBackups(){
     card.appendChild(el("div",e.names.length ? e.names.join(" · ") : "порожня: ні цілей, ні гілок","margin-top:4px"));
     const b=btn("Скопіювати",()=>copy(JSON.stringify(e.data),b)); card.appendChild(b);
     if(e.goals) card.appendChild(btn("Відновити",()=>{
-      if(!confirm("Замінити цілі на дошці цією копією?")) return;
-      localStorage.setItem("setGoalsRestore", JSON.stringify(e.goals)); location.href=location.pathname; }));
+      if(confirm("Замінити цілі на дошці цією копією?")) restore(e.goals); }));
     box.appendChild(card);
   });
   const a=el("a","← На сайт","font-weight:700"); a.href=location.pathname; box.appendChild(a);
