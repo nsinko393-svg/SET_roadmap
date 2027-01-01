@@ -80,6 +80,20 @@ button{cursor:pointer;background:none;border:none;padding:0}
 .branch-item .nm{flex:1;font-size:14.5px;line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
 .branch-item .ct{font-family:var(--font-mono);font-size:11px;color:var(--ink-2);background:var(--surface-3);
   border-radius:8px;padding:1.5px 7px;flex:0 0 auto}
+.rail-tools{padding:0 14px 6px}
+.rail-tools .btn{width:100%}
+.rail-tools .btn[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.rail.mini .rail-tools{display:none}
+.arr-row{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 12px}
+.arr-row.cat-row{padding-left:8px;border-bottom:1px solid var(--line)}
+.arr-row .nm{flex:1;min-width:0;font-size:13.5px;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+.arr-row.cat-row .nm{font-weight:700}
+.arr-row .dot{width:11px;height:11px;border-radius:3px;flex:0 0 auto}
+.arr-row.off .nm,.arr-row.off .dot{opacity:.4}
+.arr-btn{flex:0 0 auto;width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface);color:var(--ink);cursor:pointer;font-size:14px}
+.arr-btn:disabled{opacity:.25;cursor:default}
+.hidden-note{display:block;width:100%;text-align:left;padding:6px 9px 8px 16px;font-size:11.5px;color:var(--ink-3);cursor:pointer}
+@media (max-width:700px), (max-height:520px) and (max-width:1000px){ .arr-btn{width:40px;height:40px} }
 .rail-add{margin:0 14px 18px;display:flex;flex-direction:column;gap:6px}
 /* компактний режим (розкрита дисципліна): звужуємо, але НЕ ховаємо назви —
    інакше незручно перемикатись між дисциплінами, тримаючи в голові лише колір */
@@ -1246,7 +1260,8 @@ a.btn{text-decoration:none}
   <div class="workspace" id="workspace">
     <aside class="rail">
       <div class="rail-search"><input id="search" type="search" placeholder="Пошук дисципліни або задачі"></div>
-      <div id="railTree"></div>
+      <div class="rail-tools"><button class="btn sm" id="btnArrange" data-act="toggleArrange" data-keep aria-pressed="false">&#8645; Порядок і видимість</button></div>
+    <div id="railTree"></div>
       <div class="spacer"></div>
       <div class="rail-add"><button class="btn sm" id="btnAddCat">+ Нова категорія</button></div>
     </aside>
@@ -1933,7 +1948,8 @@ function pullHabits(skip){
 function syncHabits(){
   const S=T().state, t=today(), mo=monday(t), keep={};
   S.categories.forEach(c=>c.branches.forEach(b=>{ if(b.hb) b.markers.forEach(m=>{ keep[m.id]=m.status; }); }));
-  S.categories.forEach(c=>{ c.branches=c.branches.filter(b=>!b.hb); });
+  let at=-1, atCat=null;
+  S.categories.forEach(c=>{ const i=c.branches.findIndex(b=>b.hb); if(i>=0){ at=i; atCat=c; } c.branches=c.branches.filter(b=>!b.hb); });
   const mk=[];
   G.habits.forEach(h=>{ for(let d=addD(mo,-28), end=addD(t,56); d<=end; d=addD(d,1)){
     if(!sched(h,d) || (d<mo && !h.log[d])) continue;
@@ -1943,9 +1959,49 @@ function syncHabits(){
   if(!mk.length) return;
   let cat=S.categories.find(c=>String(c.name).trim().toLowerCase()===PERSONAL.toLowerCase());
   if(!cat){ cat={id:uid(),name:PERSONAL,branches:[]}; S.categories.push(cat); }
-  cat.branches.push({id:"habits",hb:true,name:"Звички",color:"#3F6B5C",note:"",phases:[],markers:mk});
+  cat.branches.splice(atCat===cat ? at : cat.branches.length, 0, {id:"habits",hb:true,name:"Звички",color:"#3F6B5C",note:"",phases:[],markers:mk});
 }
-window.beforeSave=function(){ pullStatuses(); pullHabits(); };
+window.beforeSave=function(){ const grew=pullSteps(); pullStatuses(); pullHabits(); if(grew) syncBoard(); };
+/* задачі, додані чи змінені в трекері в гілках «🎯», → кроки цілі. m.src — те, що поклала туди сама ціль:
+   відрізняється від нього лише те, що змінили в трекері. Повертає true, якщо треба перерозкласти гілки. */
+const plain=t=>String(t).replace(/ · день \d+\/\d+$/,"");
+function stepBox(g, date){
+  const inWindow=desc(g.id).find(n=>n.level==="M" && n.start && n.start<=date && date<=n.end); if(inWindow) return inWindow;
+  const make=(level,parent,title)=>kids(parent).find(n=>n.level===level && n.title===title) ||
+    (G.nodes.push({id:uid(),level,parent,title,desc:"",status:"todo",start:date,end:date}), G.nodes[G.nodes.length-1]);
+  return make("M", make("L", g.id, "З трекера").id, "Задачі");
+}
+function pullSteps(){
+  const B=T(); if(!B || !B.state || isViewer() || !G || B.state.goals!==G) return false;
+  let regroup=false;
+  B.state.categories.forEach(c=>c.branches.forEach(b=>{
+    const g=b.goalId && byId(b.goalId); if(!g) return;
+    const moved=new Set();
+    b.markers.forEach(m=>{
+      if(!m.goalStep){
+        const n={id:uid(),level:"S",parent:stepBox(g,m.date).id,title:m.title,desc:m.desc||"",status:m.status==="done"?"done":"todo",start:m.date,end:m.date};
+        G.nodes.push(n); refitUp(n);
+        m.goalStep=n.id; m.src={t:m.title,d:m.date,n:m.desc||""}; regroup=true; return;
+      }
+      const st_=byId(m.goalStep), src=m.src; if(!st_ || !src) return;
+      if(m.title!==src.t) st_.title=plain(m.title);
+      if((m.desc||"")!==src.n){ const par=byId(st_.parent), d=m.desc||"", head=par?par.title:"";
+        st_.desc = d===head ? "" : d.startsWith(head+" — ") ? d.slice(head.length+3) : d; }
+      if(m.date!==src.d && !moved.has(st_.id)){ const k=diff(src.d,m.date); st_.start=addD(st_.start,k); st_.end=addD(st_.end,k); moved.add(st_.id); refitUp(st_); regroup=true; }
+      m.src={t:m.title,d:m.date,n:m.desc||""};
+    });
+  }));
+  return regroup;
+}
+/* крок прибрали з трекера (видалили задачу чи перенесли в іншу гілку) — прибираємо й з цілі */
+function dropStep(id){
+  const gone=id0=>{ const i=G.nodes.findIndex(n=>n.id===id0); if(i>=0) G.nodes.splice(i,1); };
+  let n=byId(id); if(!n) return;
+  let p=byId(n.parent); gone(id);
+  while(p && p.level!=="goal" && !kids(p.id).length && (p.title==="Задачі"||p.title==="З трекера")){ const up=byId(p.parent); gone(p.id); p=up; }
+  if(p && p.level!=="goal"){ fit(p); refitUp(p); }
+  syncBoard();
+}
 function pullStatuses(){
   const B=T(); if(!B || !B.state || isViewer() || !G) return;
   const inst={};
@@ -1955,8 +2011,9 @@ function pullStatuses(){
 function syncBoard(force){
   const B=T(); if(!B || !B.state || isViewer()) return;
   pullHabits(force);
-  const S=B.state, keep={};
-  S.categories.forEach(c=>c.branches.forEach(b=>{ if(b.goalId) b.markers.forEach(m=>{ if(m.goalStep) keep[m.id]=m.status; }); }));
+  pullSteps();
+  const S=B.state, keep={}, old={}, used=new Set();
+  S.categories.forEach(c=>c.branches.forEach(b=>{ if(b.goalId) b.markers.forEach(m=>{ if(m.goalStep){ keep[m.id]=m.status; old[m.goalStep+"|"+m.date]=m; } }); }));
   const live=new Set();
   goals().filter(scheduled).forEach(g=>{
     live.add(g.id);
@@ -1974,10 +2031,12 @@ function syncBoard(force){
     const mk=[];
     steps(g.id).filter(s=>s.start).forEach(s=>{
       const days=diff(s.start,s.end)+1, m=byId(s.parent);
-      for(let i=0;i<days;i++){ const d=addD(s.start,i), id="g_"+s.id+"_"+d;
-        const status = (force && force.has(s.id)) ? s.status : (keep[id] || (s.status==="done"?"done":"todo"));
-        mk.push({id,date:d,title:s.title+(days>1?" · день "+(i+1)+"/"+days:""),status,shape:"circle",color:g.color,assignees:[],files:[],
-          desc:(m?m.title+(s.desc?" — ":""):"")+(s.desc||""),goalStep:s.id}); }
+      for(let i=0;i<days;i++){ const d=addD(s.start,i), was=old[s.id+"|"+d]||{};
+        let id=was.id||"g_"+s.id+"_"+d; while(used.has(id)) id+="_"; used.add(id);
+        const status = (force && force.has(s.id)) ? s.status : (was.status || keep[id] || (s.status==="done"?"done":"todo"));
+        const title=s.title+(days>1?" · день "+(i+1)+"/"+days:""), text=(m?m.title+(s.desc?" — ":""):"")+(s.desc||"");
+        mk.push(Object.assign({id,date:d,title,status,shape:was.shape||"circle",color:g.color,assignees:was.assignees||[],files:was.files||[],
+          desc:text,goalStep:s.id,src:{t:title,d,n:text}}, was.by?{by:was.by}:{}, was.series?{series:was.series}:{})); }
     });
     br.markers=mk;
   });
@@ -2427,7 +2486,7 @@ function draw(){
   st.keepScroll=false; st.flash=null;
 }
 window.renderGoalsProto=function(el){ host=el; if(!G){ const S=T()&&T().state; if(!S) return; window.onBoardState(); } if(G){ st.keepScroll=true; draw(); } };
-window.goalsProto={ dropGoal, openNew(){ st.edit={level:"goal",parent:null}; st.pass=null; st.confirmDel=false; },
+window.goalsProto={ dropGoal, dropStep, openNew(){ st.edit={level:"goal",parent:null}; st.pass=null; st.confirmDel=false; },
   get data(){ return G; }, resetDemo(){ if(!DEMO) return "лише в демо"; try{ localStorage.removeItem(GKEY); }catch(e){} T().state.goals=G=normalize(demo()); delete G.__added; commit(); return "ok"; } };
 
 /* Escape закриває лише спливне вікно (а не всю сторінку «Цілі») — тому перехоплюємо раніше за обробник сайту */
@@ -2562,8 +2621,31 @@ function setHideWork(until){ try{ if(until) localStorage.setItem(HIDE_KEY, until
 const workHidden = () => !isViewer() && !!hideWorkUntil();
 /* категорії, які зараз мають бути видимі (не плутати з state.categories — те зберігається повністю) */
 const viewCats = () => workHidden() ? state.categories.filter(c=>catScope(c)!=="work") : state.categories;
+/* приховані гілки: у власника — в дошці (однаково на всіх пристроях), у колеги — лише в його браузері */
+const hiddenIds = ()=>{ if(!isViewer()) return state.hidden||[]; try{ return JSON.parse(localStorage.getItem("setHiddenBranches")||"[]"); }catch(e){ return []; } };
+const isHidden = id => hiddenIds().includes(id);
+function toggleHidden(id){
+  const list = hiddenIds().slice(), i = list.indexOf(id);
+  if(i<0) list.push(id); else list.splice(i,1);
+  if(isViewer()) localStorage.setItem("setHiddenBranches", JSON.stringify(list)); else { state.hidden = list; save(); }
+}
+function moveCategory(id, dir){
+  const vis = viewCats(), i = vis.findIndex(c=>c.id===id), other = vis[i+dir]; if(i<0 || !other) return;
+  const cat = vis[i], a = state.categories.indexOf(cat), b = state.categories.indexOf(other);   /* vis може бути самим state.categories — беремо посилання до обміну */
+  state.categories[a] = other; state.categories[b] = cat;
+  state.catOrder = state.categories.map(c=>c.id);
+  save(); render();
+}
+function moveBranch(id, dir){
+  const f = findBranch(id); if(!f) return;
+  const list = f.cat.branches, shown = list.filter(b=>!b.hb), i = shown.indexOf(f.br), other = shown[i+dir]; if(!other) return;
+  const a = list.indexOf(f.br), b = list.indexOf(other);
+  list[a] = other; list[b] = f.br;
+  save(); render();
+}
+const EYE = off => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="2.6"/>'+(off?'<path d="M4 20 20 4"/>':'')+'</svg>';
 const canEditMarker = m =>!isViewer() || (VIEWER_CAN.editOwnTasks && !!m.by && m.by===me);
-const VIEWER_BLOCKED = new Set(["addBranch","addPhaseAfter","appendPhase","branchColor","delBranch","delCategory","delPhase",
+const VIEWER_BLOCKED = new Set(["moveBranch","hideBranch","addBranch","addPhaseAfter","appendPhase","branchColor","delBranch","delCategory","delPhase",
   "editBranch","editCategory","moveCat","movePhase","phaseColor","shiftBranch","splitPhase","selPhase","applyJson","resetAll",
   "openDataPage","openIdeasPage","addIdea","ideaDelete","ideaToTracker","toggleIdea","tabIdeas","tabGoals","tabNews","newGoal","addMarkerAtToday","doMigrate","hideWork","hideWorkDate"]);
 const MARKER_ACTS = new Set(["toggleDone","cyclePriority","mShape","mColor","pickFile","delFile","delMarker","makeRepeats"]);
@@ -2725,7 +2807,7 @@ function splitState(){
   const goals = state.goals || keptGoals;
   return {
     work:     { v:2, categories: cats.filter(c=>catScope(c)==="work") },
-    personal: Object.assign({ v:2, categories: cats.filter(c=>catScope(c)==="personal"), ideas: state.ideas||[], queues: state.queues||{}, questions: state.questions||[] }, goals ? { goals } : {})
+    personal: Object.assign({ v:2, categories: cats.filter(c=>catScope(c)==="personal"), ideas: state.ideas||[], queues: state.queues||{}, questions: state.questions||[], catOrder: state.catOrder||[], hidden: state.hidden||[] }, goals ? { goals } : {})
   };
 }
 /* пишемо лише той документ, що справді змінився; колега НІКОЛИ не пише в особистий */
@@ -2857,13 +2939,13 @@ function renderCanvas(){
 
   const cats = focusMode ? [focusMode.cat] : viewCats();
   cats.forEach(cat=>{
-    let brs = focusMode ? [focusMode.br] : cat.branches.filter(b => !b.hb && (!q || b.name.toLowerCase().includes(q) || b.markers.some(m=>m.title.toLowerCase().includes(q))));
+    let brs = focusMode ? [focusMode.br] : cat.branches.filter(b => !b.hb && !isHidden(b.id) && (!q || b.name.toLowerCase().includes(q) || b.markers.some(m=>m.title.toLowerCase().includes(q))));
     if(!focusMode){
       html += '<div class="cat-band" data-cat-band="'+cat.id+'"><span class="cb-in">'+esc(cat.name)+
         '<span class="cb-n">'+brs.length+'/'+cat.branches.filter(b=>!b.hb).length+'</span></span></div>';
     }
     if(!brs.length){
-      html += '<div class="row"><div class="row-label" style="height:52px"><span class="meta">порожньо</span></div>'+
+      html += '<div class="row"><div class="row-label" style="height:52px"><span class="meta">'+(cat.branches.some(b=>isHidden(b.id))?"гілки приховані":"порожньо")+'</span></div>'+
               '<div class="track" style="width:'+width+'px;height:52px"></div></div>';
       return;
     }
@@ -2954,21 +3036,47 @@ function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g, c=>({"&":"&amp;
 function renderRail(){
   const q = ui.q.trim().toLowerCase();
   let html = "";
-  viewCats().forEach(cat=>{
-    const brs = cat.branches.filter(b => !b.hb && (!q || b.name.toLowerCase().includes(q) || b.markers.some(m=>m.title.toLowerCase().includes(q))));
+  const tool = document.getElementById("btnArrange");
+  tool.setAttribute("aria-pressed", String(!!ui.arrange));
+  tool.innerHTML = ui.arrange ? "&#10003; Готово" : "&#8645; Порядок і видимість";
+  const cats = viewCats();
+  if(ui.arrange){
+    const owner = !isViewer();
+    const arrows = (act, attr, first, last, what) => !owner ? "" :
+      '<button class="arr-btn" data-keep data-act="'+act+'" '+attr+' data-v="-1"'+(first?" disabled":"")+' aria-label="Вище: '+what+'">&#8593;</button>'+
+      '<button class="arr-btn" data-keep data-act="'+act+'" '+attr+' data-v="1"'+(last?" disabled":"")+' aria-label="Нижче: '+what+'">&#8595;</button>';
+    cats.forEach((cat,ci)=>{
+      const brs = cat.branches.filter(b=>!b.hb);
+      html += '<div class="cat"><div class="arr-row cat-row"><span class="nm">'+esc(cat.name)+'</span>'+
+        arrows("moveCatRail", 'data-c="'+cat.id+'"', ci===0, ci===cats.length-1, esc(cat.name))+'</div>';
+      brs.forEach((b,i)=>{
+        const off = isHidden(b.id);
+        html += '<div class="arr-row'+(off?" off":"")+'"><span class="dot" style="background:'+b.color+'"></span><span class="nm" title="'+esc(b.name)+'">'+esc(b.name)+'</span>'+
+          arrows("moveBranch", 'data-b="'+b.id+'"', i===0, i===brs.length-1, esc(b.name))+
+          '<button class="arr-btn" data-keep data-act="toggleHidden" data-b="'+b.id+'" aria-pressed="'+off+'" aria-label="'+(off?"Показати":"Приховати")+': '+esc(b.name)+'">'+EYE(off)+'</button></div>';
+      });
+      html += '</div>';
+    });
+    document.getElementById("railTree").innerHTML = html;
+    return;
+  }
+  cats.forEach(cat=>{
+    const found = cat.branches.filter(b => !b.hb && (!q || b.name.toLowerCase().includes(q) || b.markers.some(m=>m.title.toLowerCase().includes(q))));
+    const brs = found.filter(b => !isHidden(b.id)), off = found.length - brs.length;
     const catActive = ui.view==="dashboard" && !ui.focusId;
     html += '<div class="cat"><div class="cat-head'+(catActive?" on":"")+'" data-act="gotoCat" data-c="'+cat.id+'" role="button" title="'+esc(cat.name)+'">'+
       '<span class="cat-name">'+esc(cat.name)+'</span>'+
       '<span class="cat-count">'+brs.length+'</span>'+
       '<button class="btn ghost sm" data-act="editCategory" data-c="'+cat.id+'" title="Налаштування категорії">&#9881;</button>'+
       '<button class="btn ghost sm" data-act="addBranch" data-c="'+cat.id+'" title="Додати гілку">+</button></div>';
-    if(!brs.length) html += '<div class="empty" style="padding:10px 6px">нічого не знайдено</div>';
+    if(!brs.length && !off) html += '<div class="empty" style="padding:10px 6px">нічого не знайдено</div>';
     brs.forEach(b=>{
       const cur = ui.view==="focus" && ui.focusId===b.id;
       html += '<button class="branch-item" aria-current="'+(cur?"true":"false")+'" data-act="focusBranch" data-b="'+b.id+'" title="'+esc(b.name)+'">'+
         '<span class="dot" style="background:'+b.color+'"></span><span class="nm">'+esc(b.name)+'</span>'+
         '<span class="ct">'+b.markers.filter(m=>m.status!=="done").length+'</span></button>';
     });
+    if(off) html += '<button class="hidden-note" data-keep data-act="toggleArrange">Приховано: '+off+' · показати</button>';
     html += '</div>';
   });
   document.getElementById("railTree").innerHTML = html;
@@ -3273,7 +3381,9 @@ function branchPopHTML(b, cat){
     '<div class="hr"></div>'+
     '<div class="actions"><button class="btn sm" data-act="shiftBranch" data-b="'+b.id+'" data-v="-7">&#8592; тиждень</button>'+
     '<button class="btn sm" data-act="shiftBranch" data-b="'+b.id+'" data-v="7">тиждень &#8594;</button>'+
-    '<button class="btn sm danger" data-act="delBranch" data-b="'+b.id+'">Видалити</button></div>';
+    '<button class="btn sm" data-act="hideBranch" data-b="'+b.id+'">Приховати</button>'+
+    (b.goalId ? '</div><div class="pp-sub" style="margin-top:6px">гілка цілі: видалити можна в «Цілях»</div>'
+              : '<button class="btn sm danger" data-act="delBranch" data-b="'+b.id+'">Видалити</button></div>');
 }
 /* ---- повторювані задачі: кожен повтор — окрема незалежна задача з власним статусом (спільний лише series) ---- */
 /* step — кожні скільки; unit — day|week|month|year; до дати until (включно) або count повторів (не рахуючи саму задачу) */
@@ -3773,6 +3883,11 @@ document.addEventListener("click", e=>{
   }
 
   if(act==="addBranch"){ addBranch(a.dataset.c); return; }
+  if(act==="toggleArrange"){ ui.arrange = !ui.arrange; renderRail(); return; }
+  if(act==="moveCatRail"){ moveCategory(a.dataset.c, Number(v)); return; }
+  if(act==="moveBranch"){ moveBranch(bid, Number(v)); return; }
+  if(act==="toggleHidden"){ toggleHidden(bid); render(); return; }
+  if(act==="hideBranch"){ toggleHidden(bid); if(ui.focusId===bid){ ui.view="dashboard"; ui.focusId=null; } ui.sel=null; render(); toast("Гілку приховано. Повернути: «Порядок і видимість»"); return; }
   if(act==="gotoCat"){
     ui.view="dashboard"; ui.focusId=null; render();
     const el = document.querySelector('[data-cat-band="'+a.dataset.c+'"]');
@@ -3849,8 +3964,10 @@ document.addEventListener("click", e=>{
     const fresh = dates.filter(d=>!have.has(d));
     if(!fresh.length){ toast("Немає нових дат для повтору"); return; }
     if(!f.m.series) f.m.series = uid();
-    fresh.forEach(d=>f.br.markers.push(Object.assign({}, f.m, {id:uid(), date:d, status:"todo",
-      assignees:(f.m.assignees||[]).slice(), files:(f.m.files||[]).slice()})));
+    fresh.forEach(d=>{ const copy = Object.assign({}, f.m, {id:uid(), date:d, status:"todo",
+      assignees:(f.m.assignees||[]).slice(), files:(f.m.files||[]).slice()});
+      delete copy.goalStep; delete copy.src;   /* у гілці цілі кожен повтор стане окремим кроком */
+      f.br.markers.push(copy); });
     save(); render(); toast("Створено повторів: "+fresh.length);
     return;
   }
@@ -3937,6 +4054,7 @@ document.addEventListener("click", e=>{
     const j = idx + Number(v);
     if(idx<0 || j<0 || j>=state.categories.length) return;
     const tmp = state.categories[idx]; state.categories[idx]=state.categories[j]; state.categories[j]=tmp;
+    state.catOrder = state.categories.map(c=>c.id);
     save(); render(); return;
   }
   if(act==="delCategory"){
@@ -4027,7 +4145,8 @@ document.addEventListener("click", e=>{
   if(act==="delMarker"){
     if(a.dataset.confirm!=="1"){ a.dataset.confirm="1"; a.textContent="Точно видалити?"; return; }
     const f=currentMarker();
-    if(f){ f.br.markers = f.br.markers.filter(x=>x.id!==f.m.id); ui.sel = {type:"branch", branchId:f.br.id}; }
+    if(f){ f.br.markers = f.br.markers.filter(x=>x.id!==f.m.id); ui.sel = {type:"branch", branchId:f.br.id};
+      if(f.br.goalId && f.m.goalStep && window.goalsProto) window.goalsProto.dropStep(f.m.goalStep); }
     save(); render(); toast("Задачу видалено"); return;
   }
   if(act==="copyJson"){
@@ -4082,7 +4201,10 @@ function applyFieldChange(el, key){
     const f = currentMarker(), target = findBranch(el.value);
     if(!f || !target || target.br===f.br) return;
     f.br.markers = f.br.markers.filter(x=>x.id!==f.m.id);
+    const step = f.br.goalId && f.m.goalStep;
+    if(step){ delete f.m.goalStep; delete f.m.src; }
     target.br.markers.push(f.m);
+    if(step && window.goalsProto) window.goalsProto.dropStep(step);
     ui.sel = {type:"marker", branchId:target.br.id, markerId:f.m.id};
     save();
     /* блюримо select, щоб render() перемалював хмарку вже біля нової гілки (як і при зміні статусу) */
@@ -4360,7 +4482,11 @@ function ready(){
       ideas: (personalData && personalData.ideas) || [],
       queues: (personalData && personalData.queues) || {},
       questions: (personalData && personalData.questions) || [],
+      catOrder: (personalData && personalData.catOrder) || [],
+      hidden: (personalData && personalData.hidden) || [],
       goals: (personalData && personalData.goals) || keptGoals || null };
+    const rank = c => { const i = state.catOrder.indexOf(c.id); return i<0 ? 1e9 : i; };
+    state.categories.sort((a,b)=>rank(a)-rank(b));
     const lost = !isViewer() && keptGoals && !(personalData && personalData.goals);   /* хтось записав дошку без цілей */
     migratePending = false;
     document.getElementById("migrateBar").hidden = true;
@@ -4517,7 +4643,7 @@ if(BACKUP_MODE){
   if(!nav||!menu) return;
   document.addEventListener("click",e=>{
     if(e.target.closest(".menu-wrap button")) menu.checked=false;
-    if(e.target.closest(".rail") && e.target.closest("button,[data-act]")) nav.checked=false;
+    if(e.target.closest(".rail") && e.target.closest("button,[data-act]") && !e.target.closest("[data-keep]")) nav.checked=false;
   }, true);
   document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ menu.checked=false; nav.checked=false; } });
 })();
