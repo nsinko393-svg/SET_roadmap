@@ -156,6 +156,17 @@ button{cursor:pointer;background:none;border:none;padding:0}
 /* «Черга на день»: липне до верху, щоб лишатись на виду, коли довгий список гортається */
 .dp-queue{flex:0 0 270px;position:sticky;top:0;border:1px solid var(--accent);border-radius:var(--r);background:var(--accent-soft);padding:8px}
 .dp-queue.over{box-shadow:0 0 0 1.5px var(--accent) inset}
+/* черга й «Питання» гортаються всередині себе, щоб не їхала вся сторінка */
+.dp-queue,.dp-questions{display:flex;flex-direction:column;max-height:max(260px,calc(100vh - 200px))}
+.dp-queue>*,.dp-questions>*{flex:0 0 auto}
+.dp-queue>.dq-list,.dp-questions>.dq-list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-top:3px}
+.dp-questions{flex:0 0 220px;position:sticky;top:0;border:1px solid var(--line-2);border-radius:var(--r);background:var(--surface-2);padding:8px}
+.dp-questions.over{box-shadow:0 0 0 1.5px var(--accent) inset}
+.dp-questions input{width:100%;margin-bottom:4px;padding:6px 8px;border:1px solid var(--line-2);border-radius:5px;background:var(--surface);font:inherit;font-size:12px;color:var(--ink)}
+.dp-questions .dq-list>*{flex:0 0 auto}
+.dq-row .q-src{display:block;font-size:10px;color:var(--ink-3);margin-top:1px}
+.task-line .tl-tag.q{color:var(--accent-ink)}
+@media (max-width:1150px){ .dp-questions{flex-basis:170px} .dp-queue{flex-basis:220px} }
 .dq-h{display:flex;align-items:center;padding:1px 4px 7px;font-size:12px;font-weight:700;color:var(--accent-ink)}
 .dq-h .n{margin-left:auto;font-family:var(--font-mono);font-size:10.5px;font-weight:500}
 .dq-list{display:flex;flex-direction:column;gap:4px}
@@ -2714,7 +2725,7 @@ function splitState(){
   const goals = state.goals || keptGoals;
   return {
     work:     { v:2, categories: cats.filter(c=>catScope(c)==="work") },
-    personal: Object.assign({ v:2, categories: cats.filter(c=>catScope(c)==="personal"), ideas: state.ideas||[], queues: state.queues||{} }, goals ? { goals } : {})
+    personal: Object.assign({ v:2, categories: cats.filter(c=>catScope(c)==="personal"), ideas: state.ideas||[], queues: state.queues||{}, questions: state.questions||[] }, goals ? { goals } : {})
   };
 }
 /* пишемо лише той документ, що справді змінився; колега НІКОЛИ не пише в особистий */
@@ -2972,7 +2983,13 @@ function renderAgendaPageContent(){
   if(!ui.agendaDay || ui.agendaDay<ws || ui.agendaDay>we) ui.agendaDay = (t>=ws && t<=we) ? t : ws;
   const all = agendaItems();
   document.getElementById("agendaPageList").innerHTML = weekGridHTML(all);
-  document.getElementById("agendaDayPanel").innerHTML = dayPanelHTML(all);
+  const panel = document.getElementById("agendaDayPanel");
+  const tops = [...panel.querySelectorAll(".dq-list")].map(el=>[el.parentNode.id, el.scrollTop]);
+  const inp = panel.querySelector("#qNew"), draft = inp ? inp.value : "", typing = !!inp && document.activeElement===inp;
+  panel.innerHTML = dayPanelHTML(all);
+  tops.forEach(([id,top])=>{ const el = id && panel.querySelector("#"+id+" .dq-list"); if(el) el.scrollTop = top; });
+  const next = panel.querySelector("#qNew");
+  if(next){ next.value = draft; if(typing) next.focus(); }
   document.getElementById("agendaPageStats").innerHTML = agendaStatsHTML();
   document.getElementById("agendaWeekRange").textContent = weekRangeLabel(ui.agendaWeekStart);
   const openCount = viewCats().reduce((n,c)=>n+c.branches.reduce((m,b)=>m+b.markers.filter(x=>x.status!=="done").length,0),0);
@@ -3073,11 +3090,12 @@ function dayLineHTML(x, byStatus, queued){
   const m = x.m, b = x.b;
   const tag = byStatus ? '' : x.cls==="overdue" ? '<span class="tl-tag crit">простр.</span>'
     : x.cls==="postponed" ? '<span class="tl-tag">відкл.</span>' : '';
+  const asked = !isViewer() && (state.questions||[]).some(q=>q.mid===m.id) ? '<span class="tl-tag q">питання</span>' : '';
   return '<div class="task-line'+(m.status==="done"?" done":"")+(queued?" queued":"")+'" role="button" tabindex="0" draggable="true" data-q="'+m.id+'" '+
     'data-act="openMarker" data-b="'+b.id+'" data-m="'+m.id+'" title="'+esc(m.title)+' · '+esc(b.name)+(queued?' · вже в черзі':'')+'">'+
     '<span class="chk" data-act="toggleDone" data-b="'+b.id+'" data-m="'+m.id+'" title="'+(m.status==="done"?"Позначити невиконаним":"Позначити виконаним")+'"><span class="ck-mark">&#10003;</span></span>'+
     glyph(m.shape,m.color,11)+'<span class="tl-nm">'+esc(m.title)+'</span>'+
-    (byStatus?'<span class="tl-src">'+esc(b.name)+'</span>':'')+tag+priDotHTML(m,b)+'</div>';
+    (byStatus?'<span class="tl-src">'+esc(b.name)+'</span>':'')+asked+tag+priDotHTML(m,b)+'</div>';
 }
 
 /* маячок терміновості: клік перемикає «не задано» → червоний → зелений → «не задано» */
@@ -3133,6 +3151,40 @@ function dayQueueHTML(q){
     '</div>';
 }
 
+/* ---- «Питання»: те, що треба з'ясувати. Або вписаний текст, або задача, перетягнута сюди (state.questions[].mid).
+   Лише власник; зберігається в особистому документі ---- */
+function questionList(){
+  return (state.questions||[]).map(q=>{
+    const f = q.mid ? findMarkerById(q.mid) : null;
+    return {q, f, title: f ? f.m.title : q.text, done: f ? f.m.status==="done" : !!q.done};
+  }).sort((a,z)=>(a.done?1:0)-(z.done?1:0));
+}
+function questionsHTML(){
+  if(isViewer()) return "";
+  const list = questionList();
+  return '<div class="dp-questions" id="dayQuestions">'+
+    '<div class="dq-h"><span>Питання</span><span class="n">'+list.filter(x=>!x.done).length+'</span></div>'+
+    '<input id="qNew" placeholder="Нове питання… (Enter)" autocomplete="off" enterkeyhint="done">'+
+    '<div class="dq-list">'+
+    list.map(x=>{
+      const link = x.f ? ' data-act="openMarker" data-b="'+x.f.br.id+'" data-m="'+x.f.m.id+'" draggable="true" data-q="'+x.f.m.id+'"' : '';
+      const chk = x.f ? 'data-act="toggleDone" data-b="'+x.f.br.id+'" data-m="'+x.f.m.id+'"' : 'data-act="qDone" data-id="'+x.q.id+'"';
+      return '<div class="dq-row'+(x.done?" done":"")+'"'+link+'>'+
+        '<span class="chk" '+chk+' title="'+(x.done?"Ще не з\u2019ясовано":"З\u2019ясовано")+'"><span class="ck-mark">&#10003;</span></span>'+
+        '<span class="tl-nm">'+esc(x.title)+(x.f?'<span class="q-src">'+esc(x.f.br.name)+' · '+shortDate(x.f.m.date)+'</span>':'')+'</span>'+
+        '<button class="dq-x" data-act="qRemove" data-id="'+x.q.id+'" title="Прибрати з питань" aria-label="Прибрати з питань">&#10005;</button></div>';
+    }).join("")+
+    '</div>'+
+    (list.length ? '' : '<div class="dq-hint">Впишіть питання або перетягніть сюди задачу</div>')+
+    '</div>';
+}
+function addQuestion(text, mid){
+  if(!state.questions) state.questions = [];
+  if(mid && state.questions.some(q=>q.mid===mid)) return;
+  state.questions.push(Object.assign({id:uid(), text, at:todayISO()}, mid?{mid}:{}));
+  save(); renderAgendaPageContent();
+}
+
 /* панель обраного дня: незакриті задачі групами (за дисципліною або статусом), виконані — окремою згорнутою групою */
 function dayPanelHTML(all){
   const d = ui.agendaDay, t = todayISO();
@@ -3165,7 +3217,7 @@ function dayPanelHTML(all){
       '<span class="dp-sub">'+sub+'</span>'+
       '<div class="dp-seg">'+seg("branch","Дисципліни")+seg("status","Статус")+'</div>'+
     '</div>'+
-    '<div class="day-panel-body"><div class="dp-list">'+
+    '<div class="day-panel-body">'+questionsHTML()+'<div class="dp-list">'+
     (items.length ? '' : '<div class="week-empty">На цей день задач немає</div>')+
     groups.map(g=>'<div class="dp-group'+(g.crit?" crit":"")+'">'+
       '<div class="dp-group-h">'+(g.color?'<span class="pd" style="background:'+g.color+'"></span>':'')+
@@ -3772,6 +3824,18 @@ document.addEventListener("click", e=>{
   if(act==="setAgendaGroup"){ ui.agendaGroup = v; renderAgendaPageContent(); return; }
   if(act==="toggleAgendaDone"){ ui.agendaDoneOpen = !ui.agendaDoneOpen; renderAgendaPageContent(); return; }
   if(act==="queueRemove"){ queueRemove(ui.agendaDay, a.dataset.m); return; }
+  if(act==="qRemove"){ if(isViewer()) return; state.questions = (state.questions||[]).filter(q=>q.id!==a.dataset.id); save(); renderAgendaPageContent(); return; }
+  if(act==="qDone"){
+    const q = (state.questions||[]).find(x=>x.id===a.dataset.id); if(!q || isViewer()) return;
+    q.done = !q.done; save();
+    const cat = state.categories.find(c=>catScope(c)==="personal" && c.branches.some(b=>!b.hb));
+    if(q.done && cat && !isPhone()){
+      /* з'ясували — як і з задачею, одразу пропонуємо наступну */
+      ui.chainCreate = true;
+      ui.sel = {type:"newMarker", date:todayISO(), branchId:cat.branches.find(b=>!b.hb).id};
+    }
+    render(); return;
+  }
   if(act==="openAgendaPage"){ if(isPhone()){ ui.page="day"; render(); } else openAgendaPage(); return; }
   if(act==="openDataPage"){ openDataPage(); return; }
   if(act==="makeRepeats"){
@@ -4087,7 +4151,7 @@ document.addEventListener("change", e=>{
 /* перетягування задач у «Чергу на день» і всередині неї: місце вставки — над рядком, у верхню половину якого цілимось */
 let qDrag = null;
 function clearQueueMarks(){
-  document.querySelectorAll(".dq-row.ins,.dp-queue.over,.dp-queue.ins-end,.dragging").forEach(el=>el.classList.remove("ins","over","ins-end","dragging"));
+  document.querySelectorAll(".dq-row.ins,.dp-queue.over,.dp-queue.ins-end,.dp-questions.over,.dragging").forEach(el=>el.classList.remove("ins","over","ins-end","dragging"));
 }
 document.addEventListener("dragstart", e=>{
   const el = e.target.closest && e.target.closest("[data-q]"); if(!el) return;
@@ -4098,8 +4162,9 @@ document.addEventListener("dragstart", e=>{
 });
 document.addEventListener("dragover", e=>{
   if(!qDrag) return;
-  const zone = e.target.closest("#dayQueue");
-  document.querySelectorAll(".dq-row.ins,.dp-queue.over,.dp-queue.ins-end").forEach(el=>el.classList.remove("ins","over","ins-end"));
+  const zone = e.target.closest("#dayQueue"), ask = e.target.closest("#dayQuestions");
+  document.querySelectorAll(".dq-row.ins,.dp-queue.over,.dp-queue.ins-end,.dp-questions.over").forEach(el=>el.classList.remove("ins","over","ins-end"));
+  if(ask){ e.preventDefault(); e.dataTransfer.dropEffect = "move"; ask.classList.add("over"); return; }
   if(!zone) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = "move";
@@ -4111,6 +4176,12 @@ document.addEventListener("dragover", e=>{
   if(idx<rows.length) rows[idx].classList.add("ins"); else zone.classList.add("ins-end");
 });
 document.addEventListener("drop", e=>{
+  if(qDrag && e.target.closest("#dayQuestions")){
+    e.preventDefault();
+    const f = findMarkerById(qDrag.id); qDrag = null; clearQueueMarks();
+    if(f) addQuestion(f.m.title, f.m.id);
+    return;
+  }
   if(!qDrag || !e.target.closest("#dayQueue")) return;
   e.preventDefault();
   const d = qDrag; qDrag = null;
@@ -4129,6 +4200,12 @@ document.addEventListener("drop", e=>{
   if(e.dataTransfer && e.dataTransfer.files.length) attachFiles(e.dataTransfer.files);
 });
 document.addEventListener("keydown", e=>{
+  if(e.key==="Enter" && e.target.id==="qNew" && !e.isComposing){
+    e.preventDefault();
+    const text = e.target.value.trim(); if(!text) return;
+    e.target.value = ""; addQuestion(text);
+    return;
+  }
   if(e.key==="Enter" && ui.sel && ui.sel.type==="newMarker" && e.target.closest("#editPop") && e.target.tagName!=="BUTTON"){
     e.preventDefault();
     const b = document.querySelector('#editPop [data-act="submitNewMarker"]'); if(b) b.click();
@@ -4206,13 +4283,54 @@ function stopBoard(){
   unsubs.forEach(u=>{ try{ if(u) u(); }catch(e){} });
   unsubs = []; gotWork = gotPersonal = false; workData = personalData = null; legacyTried = false;
 }
+/* копії всього «Особистого» в цьому браузері (без гілок цілей і звичок — вони відновлюються з цілей): одна на день
+   і ще одна, коли змінюється склад гілок; тримаємо 6 */
+function rememberBoard(){
+  if(DEMO_MODE || isViewer()) return;
+  const cats = state.categories.filter(c=>catScope(c)==="personal")
+    .map(c=>Object.assign({}, c, {branches: c.branches.filter(b=>!b.goalId && !b.hb)}));
+  if(!cats.some(c=>c.branches.length)) return;
+  const sig = new Date().toISOString().slice(0,10)+"|"+cats.flatMap(c=>c.branches.map(b=>b.id)).sort().join(",");
+  const e = {at:new Date().toISOString(), sig, data:{personalBranches:cats.flatMap(c=>c.branches), ideas:state.ideas||[], queues:state.queues||{}, questions:state.questions||[]}};
+  let list = [];
+  try{ list = JSON.parse(localStorage.getItem("setBoardHistory")||"[]"); }catch(err){}
+  if(list[0] && list[0].sig===sig) list[0] = e; else list.unshift(e);
+  for(list = list.slice(0,6); list.length; list.pop()){ try{ localStorage.setItem("setBoardHistory", JSON.stringify(list)); break; }catch(err){} }
+}
+/* «Повернути гілки» зі сторінки ?backup: лише ДОДАЄ те, чого немає; наявне не чіпає */
+function applyBoardRestore(){
+  if(DEMO_MODE || isViewer()) return false;
+  let r = null;
+  try{ r = JSON.parse(localStorage.getItem("setBoardRestore")||"null"); localStorage.removeItem("setBoardRestore"); }catch(err){}
+  if(!r || !Array.isArray(r.personalBranches)) return false;
+  let cat = state.categories.find(c=>catScope(c)==="personal");
+  if(!cat){ cat = {id:uid(), name:PERSONAL_NAME, branches:[]}; state.categories.push(cat); }
+  const known = new Set(state.categories.flatMap(c=>c.branches.flatMap(b=>b.markers.map(m=>m.id))));
+  let branches = 0, tasks = 0;
+  r.personalBranches.forEach(src=>{
+    const fresh = (src.markers||[]).filter(m=>!known.has(m.id));
+    const have = cat.branches.find(b=>b.id===src.id || (!b.goalId && !b.hb && b.name.trim().toLowerCase()===String(src.name).trim().toLowerCase()));
+    if(have){ have.markers.push(...fresh); if(!have.phases.length) have.phases = src.phases||[]; }
+    else { cat.branches.push(Object.assign({note:"", phases:[]}, src, {markers:fresh})); branches++; }
+    tasks += fresh.length;
+  });
+  state.ideas = state.ideas||[];
+  (r.ideas||[]).forEach(i=>{ if(!state.ideas.some(x=>x.id===i.id)) state.ideas.push(i); });
+  state.queues = Object.assign({}, r.queues||{}, state.queues||{});
+  state.questions = state.questions||[];
+  (r.questions||[]).forEach(q=>{ if(!state.questions.some(x=>x.id===q.id)) state.questions.push(q); });
+  toast("Повернуто гілок: "+branches+", задач: "+tasks);
+  return true;
+}
 function finishRender(){
   /* «Цілі»: розкласти цілі в гілки/мітки «Особисте»; якщо щось змінилось — зберегти */
+  const restoredBoard = applyBoardRestore();
   const goalsChanged = window.onBoardState ? window.onBoardState() : false;
+  rememberBoard();
   const snap = splitState();
   lastSaved.work = JSON.stringify(snap.work);
   lastSaved.personal = JSON.stringify(snap.personal);
-  if(goalsChanged){ lastSaved.personal = null; save(); }
+  if(goalsChanged || restoredBoard){ lastSaved.personal = null; save(); }
   /* цей знімок прийшов з фонової синхронізації (не з локальної дії користувача) —
      не чіпаємо вже відкриту хмарку, щоб не зірвати клік чи "Точно видалити?" */
   suppressPopRerender = !!ui.sel;
@@ -4241,6 +4359,7 @@ function ready(){
       categories: [].concat((workData && workData.categories) || [], (personalData && personalData.categories) || []),
       ideas: (personalData && personalData.ideas) || [],
       queues: (personalData && personalData.queues) || {},
+      questions: (personalData && personalData.questions) || [],
       goals: (personalData && personalData.goals) || keptGoals || null };
     const lost = !isViewer() && keptGoals && !(personalData && personalData.goals);   /* хтось записав дошку без цілей */
     migratePending = false;
@@ -4322,16 +4441,21 @@ function showBackups(){
     const manual=()=>{ const t=el("textarea","","width:100%;height:160px;margin-top:8px"); t.value=text; b.parentNode.appendChild(t); t.select(); try{ if(document.execCommand("copy")) done(); }catch(e){} };
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, manual); else manual();
   };
-  box.appendChild(el("h1","Копії цілей у цьому браузері","font-size:22px;margin:0"));
+  box.appendChild(el("h1","Копії в цьому браузері","font-size:22px;margin:0"));
   box.appendChild(el("p","Тут база не завантажується. Дошка зміниться лише після «Відновити» або імпорту з файлу.","margin:0"));
   const restore=g=>{ localStorage.setItem("setGoalsRestore", JSON.stringify(g)); location.href=location.pathname; };
+  const restoreBoard=g=>{ localStorage.setItem("setBoardRestore", JSON.stringify(g)); location.href=location.pathname; };
   const imp=el("div","","border:1px solid #000;border-radius:8px;padding:12px");
-  imp.appendChild(el("b","Імпорт цілей із файлу"));
+  imp.appendChild(el("b","Імпорт із файлу: цілі або гілки «Особистого»"));
   const inp=el("input","","display:block;margin-top:8px;font:inherit"); inp.type="file"; inp.accept=".json,application/json";
   inp.onchange=()=>{ const f=inp.files[0]; if(!f) return; f.text().then(t=>{
     let g=null; try{ g=JSON.parse(t.replace(/^\uFEFF/,"")); }catch(e){}
     inp.value="";
-    if(!g || !Array.isArray(g.nodes)){ alert("У цьому файлі немає цілей"); return; }
+    if(g && Array.isArray(g.personalBranches)){
+      if(confirm("Додати в «Особисте» гілки з файлу ("+g.personalBranches.length+")? Наявне не зміниться.")) restoreBoard(g);
+      return;
+    }
+    if(!g || !Array.isArray(g.nodes)){ alert("У цьому файлі немає ні цілей, ні гілок"); return; }
     if(confirm("Замінити цілі на дошці вмістом файлу? Цілей: "+g.nodes.filter(n=>n.level==="goal").length+", звичок: "+(g.habits||[]).length)) restore(g);
   }); };
   imp.appendChild(inp); box.appendChild(imp);
@@ -4341,7 +4465,16 @@ function showBackups(){
     names:(old.categories||[]).flatMap(c=>(c.branches||[]).map(b=>b.name)), goals:null});
   (read("setGoalsHistory")||[]).forEach(h=>entries.push({title:"Копія цілей", at:h.at, data:h.goals, goals:h.goals,
     names:(h.goals.nodes||[]).filter(n=>n.level==="goal").map(n=>n.title).concat((h.goals.habits||[]).map(x=>"звичка: "+x.title))}));
-  if(!entries.length) box.appendChild(el("p","Копій тут немає.","font-weight:700"));
+  const boards=read("setBoardHistory")||[];
+  boards.forEach(h=>{
+    const card=el("div","","border:1px solid #000;border-radius:8px;padding:12px");
+    card.appendChild(el("b","Копія «Особистого» · "+new Date(h.at).toLocaleString("uk")));
+    card.appendChild(el("div",h.data.personalBranches.map(x=>x.name+" ("+(x.markers||[]).length+")").join(" · "),"margin-top:4px"));
+    const b=btn("Скопіювати",()=>copy(JSON.stringify(h.data),b)); card.appendChild(b);
+    card.appendChild(btn("Повернути гілки",()=>{ if(confirm("Додати з копії те, чого зараз немає в «Особистому»?")) restoreBoard(h.data); }));
+    box.appendChild(card);
+  });
+  if(!entries.length && !boards.length) box.appendChild(el("p","Копій тут немає.","font-weight:700"));
   entries.forEach(e=>{
     const card=el("div","","border:1px solid #000;border-radius:8px;padding:12px");
     card.appendChild(el("b",e.title+" · "+new Date(e.at).toLocaleString("uk")));
